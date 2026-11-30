@@ -11,14 +11,23 @@ class Repartidor:
 
     @staticmethod
     def encabezado()->str:
-        return f"| {'ID repartidor':<14} | {'Nombre':<40} | {'Primer apellido':<30} | {'Segundo apellido':<30} | {'Calle':<30} | {'Numero domicilio':<30} | {'Colonia':<30} | {'Estatus laboral':<15} |"
+        return (
+            f"| {'ID repartidor':<14} | {'Nombre completo':<28} | "
+            f"{'Calle':<20} | {'Numero domicilio':<16} | "
+            f"{'Colonia':<20} | {'Estatus laboral':<15} |"
+        )
 
     def __str__(self)->str:
-        segundo = self._segundoApell if self._segundoApell else "" # segundoApell puede ser NULL
-
-        if self._activo == 1:
-            activo = "Activo"
-        else:
-            activo = "No activo"
-
-        return f"| {self._numRepartidor:<14} | {self._nombrePila:<40} | {self._primerApell:<30} | {segundo:<30} | {self._dirCalle:<30} | {self._dirNumero:<30} | {self._dirColonia:<30} | {activo:<15} |"
+        nombre = " ".join(
+            parte for parte in (
+                self._nombrePila,
+                self._primerApell,
+                self._segundoApell,
+            ) if parte
+        )
+        activo = "Activo" if self._activo == 1 else "No activo"
+        return (
+            f"| {self._numRepartidor:<14} | {nombre:<28} | "
+            f"{self._dirCalle:<20} | {self._dirNumero:<16} | "
+            f"{self._dirColonia:<20} | {activo:<15} |"
+        )
