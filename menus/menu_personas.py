@@ -21,6 +21,48 @@ from utils.validaciones import pedir_texto, pedir_entero, pedir_telefono, confir
 from utils.errores import mensaje_error_bd
 
 
+def registrar_cliente_rapido(
+    conexion,
+    cliente_dao: ClienteDAO,
+    direccion_dao: DireccionDAO,
+    tel_cliente_dao: Tel_ClienteDAO,
+):
+    nombre = pedir_texto("Nombre de pila: ")
+    ap1 = pedir_texto("Primer apellido: ")
+    ap2_in = input("Segundo apellido (Enter si no tiene): ").strip()
+    ap2 = ap2_in if ap2_in else None
+    print("\nSe requiere una direccion para registrar al cliente.")
+    calle = pedir_texto("Calle: ")
+    numero = pedir_texto("Numero exterior/interior: ")
+    colonia = pedir_texto("Colonia: ")
+    telefono = pedir_telefono("Numero telefonico (10 digitos): ")
+
+    if conexion.in_transaction:
+        conexion.commit()
+    conexion.start_transaction()
+    transaccion_finalizada = False
+    try:
+        num_cli = cliente_dao.agregar(
+            Cliente(None, nombre, ap1, ap2), commit=False,
+        )
+        num_dir = direccion_dao.agregar(
+            Direccion(None, calle, numero, colonia, num_cli), commit=False,
+        )
+        tel_cliente_dao.agregar(
+            Tel_Cliente(num_cli, 1, telefono), commit=False,
+        )
+        conexion.commit()
+        transaccion_finalizada = True
+    finally:
+        if not transaccion_finalizada:
+            conexion.rollback()
+
+    print(f"\nCliente registrado correctamente con el numero {num_cli}.")
+    print(f"Direccion registrada con el numero {num_dir}.")
+    print("Telefono registrado como contacto 1.")
+    return num_cli
+
+
 # ==========================================
 # SECCION 1: CLIENTES, DIRECCIONES Y TELEFONOS
 # ==========================================
@@ -201,40 +243,9 @@ def gestionar_clientes(
                 listar_clientes(cliente_dao)
                 ms()
             elif op == "2":
-                nombre = pedir_texto("Nombre de pila: ")
-                ap1 = pedir_texto("Primer apellido: ")
-                ap2_in = input("Segundo apellido (Enter si no tiene): ").strip()
-                ap2 = ap2_in if ap2_in != "" else None
-                print("\nSe requiere una direccion para registrar al cliente.")
-                calle = pedir_texto("Calle: ")
-                numero = pedir_texto("Numero exterior/interior: ")
-                colonia = pedir_texto("Colonia: ")
-
-                if conexion.in_transaction:
-                    conexion.commit()
-                conexion.start_transaction()
-                transaccion_finalizada = False
-                try:
-                    num_cli = cliente_dao.agregar(
-                        Cliente(None, nombre, ap1, ap2),
-                        commit=False,
-                    )
-                    num_dir = direccion_dao.agregar(
-                        Direccion(None, calle, numero, colonia, num_cli),
-                        commit=False,
-                    )
-                    conexion.commit()
-                    transaccion_finalizada = True
-                finally:
-                    if not transaccion_finalizada:
-                        conexion.rollback()
-
-                print(f"\nCliente registrado correctamente con el numero {num_cli}.")
-                print(f"Direccion registrada con el numero {num_dir}.")
-                if confirmar_accion("Deseas registrar un telefono para este cliente ahora? (s/n): "):
-                    telefono = pedir_telefono("Numero telefonico (10 digitos): ")
-                    tel_cliente_dao.agregar(Tel_Cliente(num_cli, 1, telefono))
-                    print("Telefono registrado como contacto 1.")
+                registrar_cliente_rapido(
+                    conexion, cliente_dao, direccion_dao, tel_cliente_dao,
+                )
                 ms()
             elif op == "3":
                 listar_clientes(cliente_dao)
@@ -457,17 +468,9 @@ def gestionar_vendedores(
 def listar_repartidores(repartidor_dao: RepartidorDAO):
     lista = repartidor_dao.consultar_todas()
     s()
-    l(75)
+    l(len(Repartidor.encabezado()))
     print(" LISTADO DE REPARTIDORES")
-    l(75)
-
-
-    """if not lista:
-        print("No hay repartidores registrados.")
-        return
-    encabezado(Repartidor.encabezado())
-    for r in lista:
-        print(r)"""
+    l(len(Repartidor.encabezado()))
     imprimir_tabla(Repartidor.encabezado(), lista, "No hay repartidores registrados.")
 
 

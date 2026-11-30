@@ -23,6 +23,37 @@ class CatalogoDAO:
             parametros = (sucursal,)
         self._cursor.execute(consulta + " ORDER BY sucursal, numCatalogo", parametros)
         return[Catalogo(*fila) for fila in self._cursor.fetchall()]
+
+    def consultar_vigentes(self, sucursal=None):
+        consulta = """
+            SELECT numCatalogo, nombre, vigenciaInicio, vigenciaFin, sucursal
+            FROM catalogo
+            WHERE vigenciaInicio <= CURDATE()
+              AND (vigenciaFin IS NULL OR vigenciaFin >= CURDATE())
+        """
+        parametros = ()
+        if sucursal is not None:
+            consulta += " AND sucursal = %s"
+            parametros = (sucursal,)
+        self._cursor.execute(
+            consulta + " ORDER BY sucursal, numCatalogo", parametros,
+        )
+        return [Catalogo(*fila) for fila in self._cursor.fetchall()]
+
+    def esta_vigente(self, numCatalogo, sucursal=None):
+        consulta = """
+            SELECT COUNT(*)
+            FROM catalogo
+            WHERE numCatalogo = %s
+              AND vigenciaInicio <= CURDATE()
+              AND (vigenciaFin IS NULL OR vigenciaFin >= CURDATE())
+        """
+        parametros = [numCatalogo]
+        if sucursal is not None:
+            consulta += " AND sucursal = %s"
+            parametros.append(sucursal)
+        self._cursor.execute(consulta, tuple(parametros))
+        return self._cursor.fetchone()[0] > 0
     
     def actualizar_nombre(self, numCatalogo, nombre):
         consulta = "UPDATE catalogo SET nombre = %s WHERE numCatalogo = %s"

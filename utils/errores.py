@@ -25,5 +25,4 @@ def mensaje_error_bd(error) -> str:
         codigo,
         "No se pudo completar la operación. Verifica los datos o contacta al administrador.",
     )
-    codigo_texto = codigo if codigo is not None else "desconocido"
-    return f"Error de base de datos (código {codigo_texto}): {detalle}"
+    return detalle

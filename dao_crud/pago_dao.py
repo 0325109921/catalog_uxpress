@@ -6,10 +6,61 @@ class PagoDAO:
         self._conexion = conexion
         self._cursor = conexion.cursor()
 
-    def agregar(self, pago: Pago):
-        # numTransaccion es AUTO_INCREMENT: no se inserta, la BD lo asigna y se recupera con lastrowid
-        consulta = "INSERT INTO pago (concepto, fecha, monto, numeroPago, saldo, pedido, cliente) VALUES (%s,%s,%s,%s,%s,%s,%s)"
-        self._cursor.execute(consulta, (pago._concepto, pago._fecha, pago._monto, pago._numeroPago, pago._saldo, pago._pedido, pago._cliente))
+    @staticmethod
+    def _scope_sql(vendedor=None, sucursal=None):
+        clausulas = []
+        parametros = []
+        if vendedor is not None:
+            clausulas.append("p.vendedor = %s")
+            parametros.append(vendedor)
+        if sucursal is not None:
+            clausulas.append("v.sucursal = %s")
+            parametros.append(sucursal)
+        return "".join(f" AND {clausula}" for clausula in clausulas), parametros
+
+    def agregar(self, pago: Pago, *, vendedor, sucursal):
+        scope, parametros_scope = self._scope_sql(vendedor, sucursal)
+        consulta = f"""
+            SELECT p.total, p.cliente, p.estadoPedido
+            FROM pedido AS p
+            INNER JOIN vendedor AS v ON v.numEmpleado = p.vendedor
+            WHERE p.numPedido = %s{scope}
+            FOR UPDATE
+        """
+        self._cursor.execute(consulta, (pago._pedido, *parametros_scope))
+        pedido = self._cursor.fetchone()
+        if pedido is None:
+            raise ValueError("El pedido no existe o no tienes permiso para modificarlo.")
+        total, cliente, estado = pedido
+        if estado == "CAN":
+            raise ValueError("No se pueden registrar pagos para pedidos cancelados.")
+
+        self._cursor.execute(
+            "SELECT COALESCE(SUM(monto), 0), COALESCE(MAX(numeroPago), 0) "
+            "FROM pago WHERE pedido = %s",
+            (pago._pedido,),
+        )
+        pagado, ultimo_pago = self._cursor.fetchone()
+        saldo = Decimal(str(total)) - Decimal(str(pagado))
+        monto = Decimal(str(pago._monto))
+        if monto <= 0 or monto > saldo:
+            raise ValueError("El monto debe ser positivo y no exceder el saldo pendiente.")
+
+        pago._numeroPago = int(ultimo_pago) + 1
+        pago._saldo = saldo - monto
+        pago._cliente = cliente
+        consulta = """
+            INSERT INTO pago
+                (concepto, fecha, monto, numeroPago, saldo, pedido, cliente)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+        """
+        self._cursor.execute(
+            consulta,
+            (
+                pago._concepto, pago._fecha, pago._monto, pago._numeroPago,
+                pago._saldo, pago._pedido, pago._cliente,
+            ),
+        )
         self._conexion.commit()
         pago._numTransaccion = self._cursor.lastrowid
         return pago._numTransaccion
@@ -29,16 +80,18 @@ class PagoDAO:
         self._cursor.execute(consulta, (numTransaccion, sucursal))
         return self._cursor.fetchall()[0][0] > 0
 
-    def resumen_pedido(self, numPedido):
-        consulta = (
-            "SELECT p.total, p.cliente, COALESCE(SUM(pg.monto), 0), "
-            "COALESCE(MAX(pg.numeroPago), 0) "
-            "FROM pedido AS p "
-            "LEFT JOIN pago AS pg ON pg.pedido = p.numPedido "
-            "WHERE p.numPedido = %s "
-            "GROUP BY p.numPedido, p.total, p.cliente"
-        )
-        self._cursor.execute(consulta, (numPedido,))
+    def resumen_pedido(self, numPedido, *, vendedor, sucursal):
+        scope, parametros_scope = self._scope_sql(vendedor, sucursal)
+        consulta = f"""
+            SELECT p.total, p.cliente, COALESCE(SUM(pg.monto), 0),
+                   COALESCE(MAX(pg.numeroPago), 0)
+            FROM pedido AS p
+            INNER JOIN vendedor AS v ON v.numEmpleado = p.vendedor
+            LEFT JOIN pago AS pg ON pg.pedido = p.numPedido
+            WHERE p.numPedido = %s{scope}
+            GROUP BY p.numPedido, p.total, p.cliente
+        """
+        self._cursor.execute(consulta, (numPedido, *parametros_scope))
         return self._cursor.fetchone()
 
     def _recalcular_pagos_pedido(self, numPedido):
@@ -69,21 +122,42 @@ class PagoDAO:
                 (numero, saldo, numTransaccion),
             )
 
-    def actualizar_concepto(self, numTransaccion, concepto):
-        consulta = "UPDATE pago SET concepto = %s WHERE numTransaccion = %s"
-        self._cursor.execute(consulta,(concepto, numTransaccion))
-        self._conexion.commit()
-
-    def eliminar(self, numTransaccion):
+    def actualizar_concepto(
+        self, numTransaccion, concepto, *, vendedor, sucursal,
+    ):
+        scope, parametros_scope = self._scope_sql(vendedor, sucursal)
+        consulta = f"""
+            UPDATE pago AS pg
+            INNER JOIN pedido AS p ON p.numPedido = pg.pedido
+            INNER JOIN vendedor AS v ON v.numEmpleado = p.vendedor
+            SET pg.concepto = %s
+            WHERE pg.numTransaccion = %s
+        """ + scope
         self._cursor.execute(
-            "SELECT pedido FROM pago WHERE numTransaccion = %s",
+            consulta, (concepto, numTransaccion, *parametros_scope),
+        )
+        self._conexion.commit()
+        return self._cursor.rowcount > 0
+
+    def eliminar(self, numTransaccion, es_admin=False):
+        if not es_admin:
+            return False
+        self._cursor.execute(
+            """
+            SELECT pg.pedido, p.estadoPedido
+            FROM pago AS pg
+            INNER JOIN pedido AS p ON p.numPedido = pg.pedido
+            WHERE pg.numTransaccion = %s
+            """,
             (numTransaccion,),
         )
         fila = self._cursor.fetchone()
         if fila is None:
             return False
 
-        pedido = fila[0]
+        pedido, estado = fila
+        if estado not in {"PEND", "REG"}:
+            return False
         transaccion_finalizada = False
         try:
             self._cursor.execute(

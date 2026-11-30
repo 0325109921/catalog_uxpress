@@ -5,10 +5,11 @@ class Tel_ClienteDAO:
         self._conexion = conexion
         self._cursor = conexion.cursor()
 
-    def agregar(self, tel_cliente: Tel_Cliente):
+    def agregar(self, tel_cliente: Tel_Cliente, commit=True):
         consulta = "INSERT INTO tel_cliente(cliente, numero, numTel) VALUES (%s,%s,%s)"
         self._cursor.execute(consulta, (tel_cliente._cliente, tel_cliente._numero, tel_cliente._numTel))
-        self._conexion.commit()
+        if commit:
+            self._conexion.commit()
 
     def consultar_todas(self):
         consulta = """

@@ -186,9 +186,13 @@ def gestionar_productos(producto_dao: ProductoDAO):
 # ==========================================
 # SECCION 3: CATALOGOS Y PRECIOS (CAT_PROD)
 # ==========================================
-def listar_catalogos(catalogo_dao: CatalogoDAO, sucursal=None):
+def listar_catalogos(catalogo_dao: CatalogoDAO, sucursal=None, solo_vigentes=False):
     """ Lista los catalogos ordenados por sucursal. Si se indica 'sucursal' solo muestra los de esa sucursal """
-    lista = catalogo_dao.consultar_todas(sucursal)
+    lista = (
+        catalogo_dao.consultar_vigentes(sucursal)
+        if solo_vigentes
+        else catalogo_dao.consultar_todas(sucursal)
+    )
     s()
     titulo = (
         f"CATALOGOS DE LA SUCURSAL {sucursal}"
@@ -208,7 +212,13 @@ def listar_catalogos(catalogo_dao: CatalogoDAO, sucursal=None):
     for c in lista:
         print(c)"""
 
-    imprimir_tabla(Catalogo.encabezado(), lista, "No hay catalogos registrados.")
+    mensaje_vacio = (
+        "No hay catalogos vigentes disponibles."
+        if solo_vigentes
+        else "No hay catalogos registrados."
+    )
+    imprimir_tabla(Catalogo.encabezado(), lista, mensaje_vacio)
+    return lista
 
 
 def consultar_catalogos_detalle(sucursal_dao: SucursalDAO, catalogo_dao: CatalogoDAO, sucursal=None):
