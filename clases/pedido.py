@@ -1,5 +1,22 @@
 class Pedido:
-    def __init__ (self, numPedido:int, fecha:str, cantArticulos:int, subtotal:float, IVA:float, total:float, catalogo, vendedor, estadoPedido, entrega, cliente) -> None:
+    def __init__(
+        self,
+        numPedido: int,
+        fecha: str,
+        cantArticulos: int,
+        subtotal: float,
+        IVA: float,
+        total: float,
+        catalogo,
+        vendedor,
+        estadoPedido,
+        entrega,
+        cliente,
+        nombreVendedor=None,
+        descripcionEstado=None,
+        etiquetaEntrega=None,
+        nombreCliente=None,
+    ) -> None:
         self._numPedido = numPedido
         self._fecha = fecha
         self._cantArticulos = cantArticulos
@@ -11,11 +28,30 @@ class Pedido:
         self._estadoPedido = estadoPedido
         self._entrega = entrega
         self._cliente = cliente
+        self._nombreVendedor = nombreVendedor
+        self._descripcionEstado = descripcionEstado
+        self._etiquetaEntrega = etiquetaEntrega
+        self._nombreCliente = nombreCliente
 
     @staticmethod
     def encabezado():
-        return f"| {'Num':<5} | {'Fecha':<19} | {'Cant.':<5} | {'Subtotal':<11} | {'IVA':<11} | {'Total':<11} | {'Cat.':<5} | {'Vend.':<5} | {'Edo.':<5} | {'Ent.':<5} | {'Cli.':<5} |"
+        return (
+            f"| {'ID pedido':<10} | {'Fecha y hora':<19} | "
+            f"{'Articulos':<9} | {'Subtotal ($)':<12} | {'IVA ($)':<8} | "
+            f"{'Total ($)':<10} | {'ID catalogo':<12} | {'Vendedor':<20} | "
+            f"{'Estado':<14} | {'Entrega':<15} | {'Cliente':<20} |"
+        )
 
     def __str__ (self):
-        entrega = self._entrega if self._entrega is not None else "-"
-        return f"| {self._numPedido:<5} | {str(self._fecha):<19} | {self._cantArticulos:<5} | ${self._subtotal:<10.2f} | ${self._IVA:<10.2f} | ${self._total:<10.2f} | {self._catalogo:<5} | {self._vendedor:<5} | {self._estadoPedido:<5} | {entrega:<5} | {self._cliente:<5} |"
+        vendedor = self._nombreVendedor or self._vendedor
+        estado = self._descripcionEstado or self._estadoPedido
+        entrega = self._etiquetaEntrega or (
+            f"Asignada #{self._entrega}" if self._entrega is not None else "Sin asignar"
+        )
+        cliente = self._nombreCliente or self._cliente
+        return (
+            f"| {self._numPedido:<10} | {str(self._fecha):<19} | "
+            f"{self._cantArticulos:<9} | ${self._subtotal:<11.2f} | "
+            f"${self._IVA:<7.2f} | ${self._total:<9.2f} | {self._catalogo:<12} | "
+            f"{vendedor:<20} | {estado:<14} | {entrega:<15} | {cliente:<20} |"
+        )

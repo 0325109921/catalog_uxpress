@@ -1,5 +1,6 @@
 import mysql.connector
 from mysql.connector import Error
+from utils.errores import mensaje_error_bd
 
 class Conexion:
     def __init__(self, host, usuario, contrasena, base_datos):
@@ -15,7 +16,7 @@ class Conexion:
             return self._conexion
 
         except Error as error:
-            print(f"Error al conectar con la base de datos: {error}")
+            print(mensaje_error_bd(error))
 
     def cerrar(self):
         if self._conexion and self._conexion.is_connected():

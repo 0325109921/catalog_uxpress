@@ -12,7 +12,7 @@ class Vendedor:
 
     @staticmethod
     def encabezado() -> str:
-        return f"| {'Num':<5} | {'Nombre':<40} | {'Primer apellido':<30} | {'Segundo apellido':<30} | {'Calle':<30} | {'Numero':<30} | {'Colonia':<30} | {'Estado':<9} | {'Suc.':<5} |"
+        return f"| {'ID empleado':<12} | {'Nombre':<10} | {'Primer apellido':<15} | {'Segundo apellido':<16} | {'Calle':<15} | {'Numero domicilio':<16} | {'Colonia':<20} | {'Estatus laboral':<15} | {'Codigo sucursal':<16} |"
 
     def __str__(self) -> str:
         segundo = self._segundoApell if self._segundoApell else "" # segundoApell puede ser NULL
@@ -20,4 +20,4 @@ class Vendedor:
             activo = "Activo"
         else:
             activo="No activo"
-        return f"| {self._numEmpleado:<5} | {self._nombrePila:<40} | {self._primerApell:<30} | {segundo:<30} | {self._dirCalle:<30} | {self._dirNumero:<30} | {self._dirColonia:<30} | {activo:<9} | {self._sucursal:<5} |"
+        return f"| {self._numEmpleado:<12} | {self._nombrePila:<10} | {self._primerApell:<15} | {segundo:<16} | {self._dirCalle:<15} | {self._dirNumero:<16} | {self._dirColonia:<20} | {activo:<15} | {self._sucursal:<16} |"

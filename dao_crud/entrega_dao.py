@@ -25,6 +25,18 @@ class EntregaDAO:
     def pertenece_a_sucursal(self, codigo, sucursal):
         self._cursor.execute("SELECT COUNT(*) FROM entrega WHERE codigo = %s AND sucursal = %s", (codigo, sucursal))
         return self._cursor.fetchall()[0][0] > 0
+
+    def corresponde_al_pedido(self, codigo, numPedido):
+        consulta = """
+            SELECT COUNT(*)
+            FROM pedido AS p
+            INNER JOIN entrega AS e ON e.codigo = %s
+            INNER JOIN direccion AS d
+                ON d.numDireccion = e.direccion AND d.cliente = p.cliente
+            WHERE p.numPedido = %s
+        """
+        self._cursor.execute(consulta, (codigo, numPedido))
+        return self._cursor.fetchall()[0][0] > 0
     
     def actualizar_fecha_entrega(self, codigo, fechaEntrega):
         consulta = "UPDATE entrega SET fechaEntrega = %s WHERE codigo = %s"

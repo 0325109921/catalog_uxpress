@@ -1,14 +1,38 @@
 class Cliente:
-    def __init__ (self, numCliente:int, nombrePila:str, primerApell:str, segundoApell:str)->None:
+    def __init__(
+        self,
+        numCliente: int,
+        nombrePila: str,
+        primerApell: str,
+        segundoApell: str,
+        coloniaPrincipal: str = None,
+        telefonoPrincipal: str = None,
+    ) -> None:
         self._numCliente=numCliente
         self._nombrePila=nombrePila
         self._primerApell=primerApell
         self._segundoApell=segundoApell
+        self._coloniaPrincipal=coloniaPrincipal
+        self._telefonoPrincipal=telefonoPrincipal
 
     @staticmethod
     def encabezado()->str:
-        return f"| {'Num':<5} | {'Nombre':<40} | {'Primer apellido':<30} | {'Segundo apellido':<30} |"
+        return (
+            f"| {'ID cliente':<11} | {'Nombre completo':<35} | "
+            f"{'Colonia principal':<25} | {'Telefono principal':<18} |"
+        )
 
     def __str__(self)->str:
-        segundo = self._segundoApell if self._segundoApell else "" # segundoApell puede ser NULL
-        return f"| {self._numCliente:<5} | {self._nombrePila:<40} | {self._primerApell:<30} | {segundo:<30} |"
+        nombre_completo = " ".join(
+            parte for parte in (
+                self._nombrePila,
+                self._primerApell,
+                self._segundoApell,
+            ) if parte
+        )
+        colonia = self._coloniaPrincipal or "-"
+        telefono = self._telefonoPrincipal or "-"
+        return (
+            f"| {self._numCliente:<11} | {nombre_completo:<35} | "
+            f"{colonia:<25} | {telefono:<18} |"
+        )

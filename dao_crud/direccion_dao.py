@@ -5,16 +5,24 @@ class DireccionDAO:
         self._conexion = conexion
         self._cursor = conexion.cursor()
 
-    def agregar(self, direccion: Direccion):
+    def agregar(self, direccion: Direccion, commit=True):
         # numDireccion es AUTO_INCREMENT: no se inserta, la BD lo asigna y se recupera con lastrowid
         consulta = "INSERT INTO direccion (calle, numero, colonia, cliente) VALUES (%s,%s,%s,%s)"
         self._cursor.execute(consulta, (direccion._calle, direccion._numero, direccion._colonia, direccion._cliente))
-        self._conexion.commit()
+        if commit:
+            self._conexion.commit()
         direccion._numDireccion = self._cursor.lastrowid
         return direccion._numDireccion
 
     def consultar_todas(self):
-        self._cursor.execute("SELECT numDireccion, calle, numero, colonia, cliente FROM direccion")
+        consulta = """
+            SELECT d.numDireccion, d.calle, d.numero, d.colonia, d.cliente,
+                   CONCAT_WS(' ', c.nombrePila, c.primerApell, c.segundoApell)
+            FROM direccion AS d
+            LEFT JOIN cliente AS c ON c.numCliente = d.cliente
+            ORDER BY d.numDireccion
+        """
+        self._cursor.execute(consulta)
         return[Direccion(*fila) for fila in self._cursor.fetchall()]
     
     def actualizar_calle(self, numDireccion, calle):

@@ -8,10 +8,10 @@ class Sucursal:
 
     @staticmethod
     def encabezado()->str:
-        return f"| {'Cod.':<5} | {'Nombre':<30} | {'Calle':<30} | {'Numero':<30} | {'Colonia':<30} |"
+        return f"| {'Codigo sucursal':<16} | {'Nombre sucursal':<30} | {'Calle':<30} | {'Numero domicilio':<16} | {'Colonia':<30} |"
 
     def __str__(self)->str:
-        return f"| {self._codigoSucursal:<5} | {self._nombre:<30} | {self._dirCalle:<30} | {self._dirNumero:<30} | {self._dirColonia:<30} |"
+        return f"| {self._codigoSucursal:<16} | {self._nombre:<30} | {self._dirCalle:<30} | {self._dirNumero:<16} | {self._dirColonia:<30} |"
 
 
 

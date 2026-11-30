@@ -7,8 +7,8 @@ class Stock:
 
     @staticmethod
     def encabezado():
-        return f"| {'Suc.':<5} | {'SKU':<10} | {'Producto':<40} | {'Stock':<5} |"
+        return f"| {'Sucursal':<10} | {'SKU producto':<12} | {'Nombre producto':<40} | {'Unidades disponibles':<20} |"
 
     def __str__ (self):
         nombre = self._nombreProducto if self._nombreProducto else ""
-        return f"| {self._sucursal:<5} | {self._producto:<10} | {nombre:<40} | {self._cantStock:<5} |"
+        return f"| {self._sucursal:<10} | {self._producto:<12} | {nombre:<40} | {self._cantStock:<20} |"
