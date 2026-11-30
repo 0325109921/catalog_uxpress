@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from mysql.connector import Error
 from clases.pedido import Pedido
 from clases.ped_prod import Ped_Prod
@@ -26,13 +27,27 @@ from dao_crud.direccion_dao import DireccionDAO
 from menus.menu_catalogos import listar_catalogos
 from utils.autenticacion import ServicioAutenticacion
 from utils.impresion import s, l, ms, limpiar_consola, encabezado, imprimir_tabla
-from utils.validaciones import pedir_texto, pedir_entero, pedir_flotante, confirmar_accion
+from utils.validaciones import (
+    pedir_texto,
+    pedir_entero,
+    pedir_entero_positivo,
+    pedir_monto_positivo,
+    confirmar_accion,
+)
+from utils.errores import mensaje_error_bd
+
+ESTADOS_PEDIDO_REQUIEREN_ENTREGA = {"ENV", "ENT"}
 
 
 # ==========================================
 # FUNCIONES AUXILIARES DE CALCULO
 # ==========================================
-def recalcular_totales_pedido(num_pedido: int, pedido_dao: PedidoDAO, ped_prod_dao: Ped_ProdDAO):
+def recalcular_totales_pedido(
+    num_pedido: int,
+    pedido_dao: PedidoDAO,
+    ped_prod_dao: Ped_ProdDAO,
+    commit=True,
+):
     """
     Suma las partidas de ped_prod para ese pedido y actualiza cantArticulos, subtotal, IVA y total
     """
@@ -48,10 +63,10 @@ def recalcular_totales_pedido(num_pedido: int, pedido_dao: PedidoDAO, ped_prod_d
     iva = round(subtotal * 0.16, 2)
     total = round(subtotal + iva, 2)
 
-    pedido_dao.actualizar_cantArticulos(num_pedido, total_articulos)
-    pedido_dao.actualizar_subtotal(num_pedido, round(subtotal, 2))
-    pedido_dao.actualizar_iva(num_pedido, iva)
-    pedido_dao.actualizar_total(num_pedido, total)
+    pedido_dao.actualizar_cantArticulos(num_pedido, total_articulos, commit)
+    pedido_dao.actualizar_subtotal(num_pedido, round(subtotal, 2), commit)
+    pedido_dao.actualizar_iva(num_pedido, iva, commit)
+    pedido_dao.actualizar_total(num_pedido, total, commit)
     print(f"Totales actualizados -> Articulos: {total_articulos} | Subtotal: ${subtotal:.2f} | IVA: ${iva:.2f} | Total: ${total:.2f}")
 
 
@@ -62,15 +77,11 @@ def listar_pedidos(pedido_dao: PedidoDAO, sucursal=None):
     """ Si se indica 'sucursal' solo muestra los pedidos de esa sucursal (usado para el vendedor) """
     lista = pedido_dao.consultar_todas(sucursal)
     s()
-    l(80)
+    l(len(Pedido.encabezado()))
     print(" LISTADO DE PEDIDOS")
-    l(80)
-    if not lista:
-        print("No hay pedidos registrados.")
-        return
-    encabezado(Pedido.encabezado())
-    for p in lista:
-        print(p)
+    l(len(Pedido.encabezado()))
+    imprimir_tabla(Pedido.encabezado(), lista, "No hay pedidos registrados.")
+    return lista
 
 
 def agregar_productos_a_pedido(
@@ -79,6 +90,7 @@ def agregar_productos_a_pedido(
     pedido_dao: PedidoDAO,
     ped_prod_dao: Ped_ProdDAO,
     catalogo_dao: CatalogoDAO,
+    commit=True,
 ):
     """
     Permite capturar uno o varios productos dentro de un pedido y recalcula sus totales
@@ -90,9 +102,7 @@ def agregar_productos_a_pedido(
         if not productos:
             print("Este catalogo no tiene productos asignados.")
             break
-        encabezado(CatalogoDAO.encabezado_productos())
-        for prod in productos:
-            print(prod)
+        imprimir_tabla(CatalogoDAO.encabezado_productos(), productos)
 
         sku = pedir_texto("\nSKU del producto a agregar (ej. P001): ").upper()
         precio_unit = catalogo_dao.precio_producto(num_catalogo, sku) # el precio sale del catalogo, no se captura
@@ -100,10 +110,13 @@ def agregar_productos_a_pedido(
             print(f"El SKU {sku} no esta en el catalogo #{num_catalogo}. Intenta de nuevo.")
             continue
         print(f"Precio unitario del catalogo: ${precio_unit:.2f}")
-        cantidad = pedir_entero("Cantidad: ")
+        cantidad = pedir_entero_positivo("Cantidad: ")
         importe = round(cantidad * precio_unit, 2)
 
-        ped_prod_dao.agregar(Ped_Prod(num_pedido, num_catalogo, sku, cantidad, precio_unit, importe))
+        ped_prod_dao.agregar(
+            Ped_Prod(num_pedido, num_catalogo, sku, cantidad, precio_unit, importe),
+            commit,
+        )
         agregados += 1
         print(f"Producto {sku} agregado (Importe: ${importe:.2f}).")
 
@@ -111,11 +124,12 @@ def agregar_productos_a_pedido(
             break
 
     if agregados > 0:
-        recalcular_totales_pedido(num_pedido, pedido_dao, ped_prod_dao)
+        recalcular_totales_pedido(num_pedido, pedido_dao, ped_prod_dao, commit)
     return agregados
 
 
 def gestionar_pedidos(
+    conexion,
     auth: ServicioAutenticacion,
     pedido_dao: PedidoDAO,
     ped_prod_dao: Ped_ProdDAO,
@@ -148,20 +162,24 @@ def gestionar_pedidos(
                 listar_pedidos(pedido_dao, sucursal)
                 ms()
             elif op == "2":
-                listar_pedidos(pedido_dao, sucursal)
+                pedidos_disponibles = listar_pedidos(pedido_dao, sucursal)
                 num_ped = pedir_entero("\nNumero de pedido a consultar: ")
-                if sucursal is not None and not pedido_dao.pertenece_a_sucursal(num_ped, sucursal):
-                    print("Ese pedido no pertenece a tu sucursal.")
+                pedido_seleccionado = next(
+                    (pedido for pedido in pedidos_disponibles if pedido._numPedido == num_ped),
+                    None,
+                )
+                if pedido_seleccionado is None:
+                    print("No se encontro el pedido en la lista disponible.")
                     ms()
                     continue
                 s()
+                print("RESUMEN DEL PEDIDO")
+                imprimir_tabla(Pedido.encabezado(), [pedido_seleccionado])
                 partidas = ped_prod_dao.consultar_por_pedido(num_ped)
                 if not partidas:
                     print("Ese pedido no tiene productos registrados.")
                 else:
-                    encabezado(Ped_Prod.encabezado())
-                    for item in partidas:
-                        print(item)
+                    imprimir_tabla(Ped_Prod.encabezado(), partidas)
                 ms()
             elif op == "3":
                 fecha_actual = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -182,70 +200,118 @@ def gestionar_pedidos(
                     imprimir_tabla(Vendedor.encabezado(), vendedor_dao.consultar_todas())
                     num_vend = pedir_entero("Numero de empleado vendedor: ")
 
-                print("\nEstados de pedido disponibles:")
-                imprimir_tabla(Estado_Pedido.encabezado(), estado_pedido_dao.consultar_todas())
-                estado_ped = pedir_texto("Codigo de estado de pedido (ej. REG): ").upper()
-
-                print("\nEntregas disponibles:")
-                imprimir_tabla(Entrega.encabezado(), entrega_dao.consultar_todas(sucursal))
-                ent_in = input("Codigo de entrega asociada (Enter si aun no tiene): ").strip()
-                if ent_in != "" and not ent_in.isdigit():
-                    print("Codigo de entrega invalido.")
-                    ms()
-                    continue
-                entrega_id = int(ent_in) if ent_in != "" else None
-                if entrega_id is not None and sucursal is not None and not entrega_dao.pertenece_a_sucursal(entrega_id, sucursal):
-                    print("Esa entrega no pertenece a tu sucursal.")
-                    ms()
-                    continue
+                estado_ped = "PEND"
+                entrega_id = None
 
                 print("\nClientes disponibles:")
                 imprimir_tabla(Cliente.encabezado(), cliente_dao.consultar_todas())
                 num_cli = pedir_entero("Numero de cliente: ")
 
-                # cantArticulos tiene CHECK (> 0): se crea con 1 y se recalcula al capturar los productos
+                # El pedido y sus partidas se confirman juntos al terminar la captura.
                 nuevo_pedido = Pedido(
                     None, fecha_actual, 1, 0.0, 0.0, 0.0,
                     num_cat, num_vend, estado_ped, entrega_id, num_cli
                 )
-                num_ped = pedido_dao.agregar(nuevo_pedido)
-                print(f"\nPedido #{num_ped} creado. Ahora captura sus productos:")
+                if conexion.in_transaction:
+                    conexion.commit()
+                conexion.start_transaction()
+                transaccion_finalizada = False
                 try:
-                    agregar_productos_a_pedido(num_ped, num_cat, pedido_dao, ped_prod_dao, catalogo_dao)
+                    num_ped = pedido_dao.agregar(nuevo_pedido, commit=False)
+                    print(f"\nCaptura los productos del pedido #{num_ped}:")
+                    agregados = agregar_productos_a_pedido(
+                        num_ped,
+                        num_cat,
+                        pedido_dao,
+                        ped_prod_dao,
+                        catalogo_dao,
+                        commit=False,
+                    )
+                    if agregados:
+                        conexion.commit()
+                        transaccion_finalizada = True
+                        print(f"\nPedido #{num_ped} registrado correctamente.")
+                        print("Estado del pedido: Pendiente.")
+                        print("La entrega se puede asignar despues desde la gestion de pedidos.")
+                    else:
+                        conexion.rollback()
+                        transaccion_finalizada = True
+                        print("\nSe cancelo el pedido porque no se registraron productos.")
                 finally:
-                    if not ped_prod_dao.consultar_por_pedido(num_ped): # un pedido sin productos no tiene sentido
-                        pedido_dao.eliminar(num_ped)
-                        print("\nEl pedido se elimino porque no se le registro ningun producto.")
+                    if not transaccion_finalizada:
+                        conexion.rollback()
                 ms()
             elif op == "4":
+
                 listar_pedidos(pedido_dao, sucursal)
                 num_ped = pedir_entero("\nNumero de pedido: ")
                 if sucursal is not None and not pedido_dao.pertenece_a_sucursal(num_ped, sucursal):
                     print("Ese pedido no pertenece a tu sucursal.")
                     ms()
                     continue
-                num_cat = pedir_entero("Numero de catalogo del pedido: ")
+
+                listar_catalogos(catalogo_dao, sucursal)
+                num_cat = pedir_entero("\nIngrese el numero de catalogo del pedido: ")
                 agregar_productos_a_pedido(num_ped, num_cat, pedido_dao, ped_prod_dao, catalogo_dao)
                 ms()
             elif op == "5":
-                listar_pedidos(pedido_dao, sucursal)
+                pedidos_disponibles = listar_pedidos(pedido_dao, sucursal)
                 num_ped = pedir_entero("\nNumero de pedido a actualizar: ")
-                if sucursal is not None and not pedido_dao.pertenece_a_sucursal(num_ped, sucursal):
-                    print("Ese pedido no pertenece a tu sucursal.")
+                pedido_seleccionado = next(
+                    (pedido for pedido in pedidos_disponibles if pedido._numPedido == num_ped),
+                    None,
+                )
+                if pedido_seleccionado is None:
+                    print("No se encontro el pedido en la lista disponible.")
                     ms()
                     continue
-                print("1. Estado del pedido | 2. Asignar codigo de entrega")
+                print("\nRESUMEN DEL PEDIDO SELECCIONADO")
+                imprimir_tabla(Pedido.encabezado(), [pedido_seleccionado])
+                if pedido_seleccionado._estadoPedido == "ENT":
+                    print("1. Estado del pedido (bloqueado: entregado) | 2. Asignar entrega")
+                else:
+                    print("1. Estado del pedido | 2. Asignar entrega")
                 campo = input("Elige una opcion: ").strip()
                 if campo == "1":
+                    if pedido_seleccionado._estadoPedido == "ENT":
+                        print("El pedido ya fue entregado; su estado no se puede modificar.")
+                        ms()
+                        continue
                     imprimir_tabla(Estado_Pedido.encabezado(), estado_pedido_dao.consultar_todas())
                     nuevo_est = pedir_texto("Nuevo codigo de estado: ").upper()
-                    pedido_dao.actualizar_estado_pedido(num_ped, nuevo_est)
-                    print("Estado del pedido actualizado.")
+                    if (
+                        nuevo_est in ESTADOS_PEDIDO_REQUIEREN_ENTREGA
+                        and not pedido_dao.tiene_entrega(num_ped)
+                    ):
+                        print("Asigna una entrega antes de cambiar el pedido a envio o entregado.")
+                        ms()
+                        continue
+                    if nuevo_est == pedido_seleccionado._estadoPedido:
+                        print("El pedido ya tiene ese estado.")
+                    elif pedido_dao.actualizar_estado_pedido(num_ped, nuevo_est):
+                        print("Estado del pedido actualizado.")
+                    elif pedido_dao.consultar_codigo_estado(num_ped) == "ENT":
+                        print("El pedido ya fue entregado; su estado no se puede modificar.")
+                    else:
+                        print("No se pudo actualizar el estado del pedido.")
                 elif campo == "2":
-                    imprimir_tabla(Entrega.encabezado(), entrega_dao.consultar_todas(sucursal))
+                    entregas_disponibles = entrega_dao.consultar_todas(sucursal)
+                    if not entregas_disponibles:
+                        print("No hay entregas disponibles para asignar.")
+                        ms()
+                        continue
+                    imprimir_tabla(Entrega.encabezado(), entregas_disponibles)
                     cod_ent = pedir_entero("Codigo de entrega: ")
-                    if sucursal is not None and not entrega_dao.pertenece_a_sucursal(cod_ent, sucursal):
-                        print("Esa entrega no pertenece a tu sucursal.")
+                    codigos_disponibles = {entrega._codigo for entrega in entregas_disponibles}
+                    if cod_ent not in codigos_disponibles:
+                        print("Selecciona una entrega existente y disponible para tu sucursal.")
+                        ms()
+                        continue
+                    if not entrega_dao.corresponde_al_pedido(cod_ent, num_ped):
+                        print(
+                            "La direccion de esa entrega no pertenece al cliente del pedido. "
+                            "Agrega una direccion al cliente y selecciona una entrega que la use."
+                        )
                         ms()
                         continue
                     pedido_dao.actualizar_entrega(num_ped, cod_ent)
@@ -270,7 +336,7 @@ def gestionar_pedidos(
                 print("Opcion no valida.")
                 ms()
         except Error as e:
-            print(f"\nError de base de datos: {e}")
+            print(f"\n{mensaje_error_bd(e)}")
             ms()
 
 
@@ -284,19 +350,21 @@ def listar_pagos(pago_dao: PagoDAO, sucursal=None):
     l(80)
     print(" REGISTRO DE PAGOS")
     l(80)
-    if not lista:
+
+
+    """if not lista:
         print("No hay pagos registrados.")
         return
     encabezado(Pago.encabezado())
     for pg in lista:
-        print(pg)
+        print(pg)"""
+    imprimir_tabla(Pago.encabezado(), lista, "No hay pagos registrados.")
 
 
 def gestionar_pagos(
     auth: ServicioAutenticacion,
     pago_dao: PagoDAO,
     pedido_dao: PedidoDAO,
-    cliente_dao: ClienteDAO,
 ):
     sucursal = auth.sucursal_permitida() # None para ADMIN, codigo de sucursal para VENDEDOR
 
@@ -307,7 +375,7 @@ def gestionar_pagos(
         l(50)
         print("1. Listar pagos")
         print("2. Registrar nuevo pago")
-        print("3. Actualizar concepto o monto de pago")
+        print("3. Actualizar concepto de pago")
         print("4. Eliminar pago (solo ADMIN)")
         print("0. Volver")
 
@@ -317,25 +385,54 @@ def gestionar_pagos(
             if op == "1":
                 listar_pagos(pago_dao, sucursal)
                 ms()
+
             elif op == "2":
-                concepto = pedir_texto("Concepto (ej. Anticipo pedido 1): ")
-                fecha_actual = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                monto = pedir_flotante("Monto pagado: ")
-                num_pago = pedir_entero("Numero de parcialidad/pago (ej. 1, 2): ")
-                saldo = pedir_flotante("Saldo restante despues del pago: ")
                 listar_pedidos(pedido_dao, sucursal)
-                num_ped = pedir_entero("Numero de pedido: ")
+                num_ped = pedir_entero("\nIngrese el numero de pedido: ")
                 if sucursal is not None and not pedido_dao.pertenece_a_sucursal(num_ped, sucursal):
                     print("Ese pedido no pertenece a tu sucursal.")
                     ms()
                     continue
-                print("\nClientes disponibles:")
-                imprimir_tabla(Cliente.encabezado(), cliente_dao.consultar_todas())
-                num_cli = pedir_entero("Numero de cliente: ")
 
-                num_trans = pago_dao.agregar(Pago(None, concepto, fecha_actual, monto, num_pago, saldo, num_ped, num_cli))
+                resumen = pago_dao.resumen_pedido(num_ped)
+                if resumen is None:
+                    print("No se encontro el pedido.")
+                    ms()
+                    continue
+                total_pedido, cliente_pedido, pagado, ultimo_pago = resumen
+                saldo_actual = Decimal(total_pedido) - Decimal(pagado)
+                if saldo_actual <= 0:
+                    print("El pedido ya esta completamente pagado.")
+                    ms()
+                    continue
+
+                concepto = pedir_texto("Concepto (ej. Anticipo pedido 1): ")
+                fecha_actual = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                print(f"Saldo pendiente del pedido: ${saldo_actual:.2f}")
+                monto = pedir_monto_positivo("Monto pagado: ")
+                if monto > saldo_actual:
+                    print("El monto excede el saldo pendiente del pedido.")
+                    ms()
+                    continue
+                num_pago = int(ultimo_pago) + 1
+                saldo = saldo_actual - monto
+
+                num_trans = pago_dao.agregar(
+                    Pago(
+                        None,
+                        concepto,
+                        fecha_actual,
+                        monto,
+                        num_pago,
+                        saldo,
+                        num_ped,
+                        cliente_pedido,
+                    )
+                )
                 print(f"\nPago registrado correctamente con el numero de transaccion {num_trans}.")
                 ms()
+
+
             elif op == "3":
                 listar_pagos(pago_dao, sucursal)
                 num_trans = pedir_entero("\nNumero de transaccion a modificar: ")
@@ -343,19 +440,11 @@ def gestionar_pagos(
                     print("Ese pago no pertenece a tu sucursal.")
                     ms()
                     continue
-                print("1. Concepto | 2. Monto | 3. Saldo")
-                campo = input("Campo a actualizar: ").strip()
-                if campo == "1":
-                    pago_dao.actualizar_concepto(num_trans, pedir_texto("Nuevo concepto: "))
-                elif campo == "2":
-                    pago_dao.actualizar_monto(num_trans, pedir_flotante("Nuevo monto: "))
-                elif campo == "3":
-                    pago_dao.actualizar_saldo(num_trans, pedir_flotante("Nuevo saldo: "))
-                else:
-                    print("Opcion no valida.")
-                    ms()
-                    continue
-                print("Pago actualizado.")
+                pago_dao.actualizar_concepto(
+                    num_trans,
+                    pedir_texto("Nuevo concepto: "),
+                )
+                print("Concepto del pago actualizado.")
                 ms()
             elif op == "4":
                 if not auth.usuario_actual.es_admin():
@@ -365,16 +454,22 @@ def gestionar_pagos(
                 listar_pagos(pago_dao)
                 num_trans = pedir_entero("\nNumero de transaccion a eliminar: ")
                 if confirmar_accion("Seguro que deseas eliminar este pago? (s/n): "):
-                    pago_dao.eliminar(num_trans)
-                    print("Pago eliminado.")
+                    if pago_dao.eliminar(num_trans):
+                        print("Pago eliminado; se recalcularon los saldos y numeros de pago.")
+                    else:
+                        print("No se encontro ese pago.")
                 ms()
             elif op == "0":
                 break
             else:
                 print("Opcion no valida.")
                 ms()
-        except Error as e:
-            print(f"\nError de base de datos: {e}")
+        except (Error, ValueError) as e:
+            if isinstance(e, Error):
+                mensaje = mensaje_error_bd(e)
+            else:
+                mensaje = f"No se pudo completar la operacion del pago: {e}"
+            print(f"\n{mensaje}")
             ms()
 
 
@@ -388,12 +483,15 @@ def listar_entregas(entrega_dao: EntregaDAO, sucursal=None):
     l(80)
     print(" LISTADO DE ENTREGAS")
     l(80)
-    if not lista:
+
+
+    """if not lista:
         print("No hay entregas registradas.")
         return
     encabezado(Entrega.encabezado())
     for ent in lista:
-        print(ent)
+        print(ent)"""
+    imprimir_tabla(Entrega.encabezado(), lista, "No hay entregas registradas.")
 
 
 def gestionar_entregas(
@@ -492,7 +590,7 @@ def gestionar_entregas(
                 print("Opcion no valida.")
                 ms()
         except Error as e:
-            print(f"\nError de base de datos: {e}")
+            print(f"\n{mensaje_error_bd(e)}")
             ms()
 
 
@@ -538,7 +636,7 @@ def gestionar_estados(estado_pedido_dao: Estado_PedidoDAO, estado_entrega_dao: E
                 print("Opcion no valida.")
                 ms()
         except Error as e:
-            print(f"\nError de base de datos: {e}")
+            print(f"\n{mensaje_error_bd(e)}")
             ms()
 
 
@@ -576,11 +674,11 @@ def menu_operaciones(conexion, auth: ServicioAutenticacion):
         op = input("\nElige una opcion: ").strip()
         if op == "1":
             gestionar_pedidos(
-                auth, pedido_dao, ped_prod_dao, catalogo_dao,
+                conexion, auth, pedido_dao, ped_prod_dao, catalogo_dao,
                 cliente_dao, vendedor_dao, estado_pedido_dao, entrega_dao
             )
         elif op == "2":
-            gestionar_pagos(auth, pago_dao, pedido_dao, cliente_dao)
+            gestionar_pagos(auth, pago_dao, pedido_dao)
         elif op == "3":
             gestionar_entregas(
                 auth, entrega_dao, estado_entrega_dao,

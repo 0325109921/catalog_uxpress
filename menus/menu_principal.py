@@ -1,5 +1,7 @@
 import sys
+from getpass import getpass
 from pathlib import Path
+from mysql.connector import Error
 
 sys.path.append(str(Path(__file__).resolve().parent.parent))
 
@@ -11,9 +13,10 @@ from menus.menu_personas import menu_personas
 from menus.menu_operaciones import menu_operaciones
 from utils.autenticacion import ServicioAutenticacion
 from utils.excepciones import AutenticacionError, PermisoDenegadoError
-from utils.impresion import l, ms, limpiar_consola
+from utils.impresion import l, ms, limpiar_consola, establecer_contexto_sesion
 from utils.logo import imprimir_logo
 from utils.validaciones import pedir_texto, confirmar_accion
+from utils.errores import mensaje_error_bd
 from menus.menu_consultas import menu_consultas
 
 
@@ -36,13 +39,16 @@ def mostrar_login(auth: ServicioAutenticacion):
 
         if opcion == "1":
             usuario = pedir_texto("Usuario: ")
-            password = pedir_texto("Contrasena: ")
+            password = getpass("Contrasena: ")
             try:
                 user = auth.iniciar_sesion(usuario, password)
                 print(f"\nBienvenido, {user.nombreUsuario} (Rol: {user.rol})")
                 return user
             except AutenticacionError as e:
                 print(f"\nACCESO DENEGADO: {e}")
+                input("Presione Enter para continuar...")
+            except Error as e:
+                print(f"\n{mensaje_error_bd(e)}")
                 input("Presione Enter para continuar...")
         else:
             print("Opcion no valida.")
@@ -55,7 +61,7 @@ def menu_admin(conexion, auth: ServicioAutenticacion):
     while True:
         limpiar_consola()
         l(50)
-        print(f" MENU ADMINISTRADOR | Usuario: {auth.usuario_actual.nombreUsuario}")
+        print(" MENU ADMINISTRADOR")
         l(50)
         print("1. Gestion de Usuarios y Roles")
         print("2. Catalogos, Productos y Stock")
@@ -95,8 +101,6 @@ def menu_vendedor(conexion, auth: ServicioAutenticacion):
     """
     Menu operativo para vendedores
     """
-    user = auth.usuario_actual
-
     # Un vendedor solo opera sobre su sucursal: si su usuario no esta vinculado a un vendedor no puede continuar
     try:
         auth.sucursal_permitida()
@@ -109,7 +113,7 @@ def menu_vendedor(conexion, auth: ServicioAutenticacion):
     while True:
         limpiar_consola()
         l(65)
-        print(f" MENU VENDEDOR | Usuario: {user.nombreUsuario} (Empleado #{user.numEmpleado}) | Sucursal: {user.sucursal}")
+        print(" MENU VENDEDOR")
         l(65)
         print("1. Consultar Catalogos, Productos y Stock")
         print("2. Gestion de Clientes y Direcciones")
@@ -149,10 +153,14 @@ def iniciar_sistema(conexion):
             print("\nSaliendo de Catalog UXpress...")
             break
 
-        if user.es_admin():
-            menu_admin(conexion, auth)
-        elif user.es_vendedor():
-            menu_vendedor(conexion, auth)
-        else:
-            print(f"Rol no reconocido: {user.rol}")
-            auth.cerrar_sesion()
+        establecer_contexto_sesion(user)
+        try:
+            if user.es_admin():
+                menu_admin(conexion, auth)
+            elif user.es_vendedor():
+                menu_vendedor(conexion, auth)
+            else:
+                print(f"Rol no reconocido: {user.rol}")
+                auth.cerrar_sesion()
+        finally:
+            establecer_contexto_sesion(None)

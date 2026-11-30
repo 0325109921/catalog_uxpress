@@ -17,7 +17,8 @@ from dao_crud.tel_repartidor_dao import Tel_RepartidorDAO
 from dao_crud.sucursal_dao import SucursalDAO
 from utils.autenticacion import ServicioAutenticacion
 from utils.impresion import s, l, ms, limpiar_consola, encabezado, imprimir_tabla
-from utils.validaciones import pedir_texto, pedir_entero, confirmar_accion
+from utils.validaciones import pedir_texto, pedir_entero, pedir_telefono, confirmar_accion
+from utils.errores import mensaje_error_bd
 
 
 # ==========================================
@@ -26,15 +27,35 @@ from utils.validaciones import pedir_texto, pedir_entero, confirmar_accion
 def listar_clientes(cliente_dao: ClienteDAO):
     lista = cliente_dao.consultar_todas()
     s()
-    l(65)
+    l(len(Cliente.encabezado()))
     print(" LISTADO DE CLIENTES")
-    l(65)
+    l(len(Cliente.encabezado()))
+    imprimir_tabla(Cliente.encabezado(), lista, "No hay clientes registrados.")
+    if lista:
+        print(
+            "\nLa colonia principal es la de la primera direccion registrada; "
+            "el telefono principal corresponde al contacto 1."
+        )
+
+
+def imprimir_telefonos_clientes(lista):
     if not lista:
-        print("No hay clientes registrados.")
+        print("No hay telefonos registrados.")
         return
-    encabezado(Cliente.encabezado())
-    for cli in lista:
-        print(cli)
+
+    l(70)
+    print(" TELEFONOS AGRUPADOS POR CLIENTE")
+    l(70)
+    cliente_actual = None
+    for telefono in lista:
+        if telefono._cliente != cliente_actual:
+            if cliente_actual is not None:
+                print()
+            nombre = telefono._nombreCliente or "-"
+            print(f"ID cliente: {telefono._cliente} | Nombre: {nombre}")
+            cliente_actual = telefono._cliente
+        print(f"  Contacto {telefono._numero}: {telefono._numTel}")
+    l(70)
 
 
 def gestionar_direcciones_cliente(direccion_dao: DireccionDAO, cliente_dao: ClienteDAO):
@@ -55,12 +76,7 @@ def gestionar_direcciones_cliente(direccion_dao: DireccionDAO, cliente_dao: Clie
             if op == "1":
                 lista = direccion_dao.consultar_todas()
                 s()
-                if not lista:
-                    print("No hay direcciones registradas.")
-                else:
-                    encabezado(Direccion.encabezado())
-                    for d in lista:
-                        print(d)
+                imprimir_tabla(Direccion.encabezado(), lista, "No hay direcciones registradas.")
                 ms()
             elif op == "2":
                 listar_clientes(cliente_dao)
@@ -101,7 +117,7 @@ def gestionar_direcciones_cliente(direccion_dao: DireccionDAO, cliente_dao: Clie
                 print("Opcion no valida.")
                 ms()
         except Error as e:
-            print(f"\nError de base de datos: {e}")
+            print(f"\n{mensaje_error_bd(e)}")
             ms()
 
 
@@ -123,33 +139,28 @@ def gestionar_tel_clientes(tel_cliente_dao: Tel_ClienteDAO, cliente_dao: Cliente
             if op == "1":
                 lista = tel_cliente_dao.consultar_todas()
                 s()
-                if not lista:
-                    print("No hay telefonos registrados.")
-                else:
-                    encabezado(Tel_Cliente.encabezado())
-                    for t in lista:
-                        print(t)
+                imprimir_telefonos_clientes(lista)
                 ms()
             elif op == "2":
                 listar_clientes(cliente_dao)
                 num_cli = pedir_entero("\nNumero de cliente: ")
-                consecutivo = pedir_entero("Numero consecutivo de telefono (ej. 1, 2): ")
-                telefono = pedir_texto("Numero telefonico (10 digitos): ")
+                consecutivo = pedir_entero("Numero de contacto para este cliente (ej. 1, 2): ")
+                telefono = pedir_telefono("Numero telefonico (10 digitos): ")
                 tel_cliente_dao.agregar(Tel_Cliente(num_cli, consecutivo, telefono))
                 print("Telefono registrado.")
                 ms()
             elif op == "3":
-                imprimir_tabla(Tel_Cliente.encabezado(), tel_cliente_dao.consultar_todas())
+                imprimir_telefonos_clientes(tel_cliente_dao.consultar_todas())
                 num_cli = pedir_entero("\nNumero de cliente: ")
-                consecutivo = pedir_entero("Consecutivo del telefono: ")
-                nuevo_tel = pedir_texto("Nuevo numero telefonico: ")
+                consecutivo = pedir_entero("Numero de contacto a actualizar: ")
+                nuevo_tel = pedir_telefono("Nuevo numero telefonico (10 digitos): ")
                 tel_cliente_dao.actualizar_num_tel(num_cli, consecutivo, nuevo_tel)
                 print("Telefono actualizado.")
                 ms()
             elif op == "4":
-                imprimir_tabla(Tel_Cliente.encabezado(), tel_cliente_dao.consultar_todas())
+                imprimir_telefonos_clientes(tel_cliente_dao.consultar_todas())
                 num_cli = pedir_entero("\nNumero de cliente: ")
-                consecutivo = pedir_entero("Consecutivo a eliminar: ")
+                consecutivo = pedir_entero("Numero de contacto a eliminar: ")
                 if confirmar_accion("Eliminar telefono? (s/n): "):
                     tel_cliente_dao.eliminar(num_cli, consecutivo)
                     print("Telefono eliminado.")
@@ -160,11 +171,12 @@ def gestionar_tel_clientes(tel_cliente_dao: Tel_ClienteDAO, cliente_dao: Cliente
                 print("Opcion no valida.")
                 ms()
         except Error as e:
-            print(f"\nError de base de datos: {e}")
+            print(f"\n{mensaje_error_bd(e)}")
             ms()
 
 
 def gestionar_clientes(
+    conexion,
     cliente_dao: ClienteDAO,
     direccion_dao: DireccionDAO,
     tel_cliente_dao: Tel_ClienteDAO,
@@ -193,8 +205,36 @@ def gestionar_clientes(
                 ap1 = pedir_texto("Primer apellido: ")
                 ap2_in = input("Segundo apellido (Enter si no tiene): ").strip()
                 ap2 = ap2_in if ap2_in != "" else None
-                num_cli = cliente_dao.agregar(Cliente(None, nombre, ap1, ap2))
+                print("\nSe requiere una direccion para registrar al cliente.")
+                calle = pedir_texto("Calle: ")
+                numero = pedir_texto("Numero exterior/interior: ")
+                colonia = pedir_texto("Colonia: ")
+
+                if conexion.in_transaction:
+                    conexion.commit()
+                conexion.start_transaction()
+                transaccion_finalizada = False
+                try:
+                    num_cli = cliente_dao.agregar(
+                        Cliente(None, nombre, ap1, ap2),
+                        commit=False,
+                    )
+                    num_dir = direccion_dao.agregar(
+                        Direccion(None, calle, numero, colonia, num_cli),
+                        commit=False,
+                    )
+                    conexion.commit()
+                    transaccion_finalizada = True
+                finally:
+                    if not transaccion_finalizada:
+                        conexion.rollback()
+
                 print(f"\nCliente registrado correctamente con el numero {num_cli}.")
+                print(f"Direccion registrada con el numero {num_dir}.")
+                if confirmar_accion("Deseas registrar un telefono para este cliente ahora? (s/n): "):
+                    telefono = pedir_telefono("Numero telefonico (10 digitos): ")
+                    tel_cliente_dao.agregar(Tel_Cliente(num_cli, 1, telefono))
+                    print("Telefono registrado como contacto 1.")
                 ms()
             elif op == "3":
                 listar_clientes(cliente_dao)
@@ -231,7 +271,7 @@ def gestionar_clientes(
                 print("Opcion no valida.")
                 ms()
         except Error as e:
-            print(f"\nError de base de datos: {e}")
+            print(f"\n{mensaje_error_bd(e)}")
             ms()
 
 
@@ -241,15 +281,17 @@ def gestionar_clientes(
 def listar_vendedores(vendedor_dao: VendedorDAO):
     lista = vendedor_dao.consultar_todas()
     s()
-    l(75)
-    print(" LISTADO DE VENDEDORES")
-    l(75)
+    
+    print("\nVendedores registrados: ")
+    
     if not lista:
         print("No hay vendedores registrados.")
         return
-    encabezado(Vendedor.encabezado())
-    for v in lista:
-        print(v)
+    
+    #encabezado(Vendedor.encabezado())
+    #for v in lista:
+        #print(v)
+    imprimir_tabla(Vendedor.encabezado(), vendedor_dao.consultar_todas())
 
 
 def gestionar_tel_vendedores(tel_vendedor_dao: Tel_VendedorDAO, vendedor_dao: VendedorDAO):
@@ -270,33 +312,28 @@ def gestionar_tel_vendedores(tel_vendedor_dao: Tel_VendedorDAO, vendedor_dao: Ve
             if op == "1":
                 lista = tel_vendedor_dao.consultar_todas()
                 s()
-                if not lista:
-                    print("No hay telefonos registrados.")
-                else:
-                    encabezado(Tel_Vendedor.encabezado())
-                    for t in lista:
-                        print(t)
+                imprimir_tabla(Tel_Vendedor.encabezado(), lista, "No hay telefonos registrados.")
                 ms()
             elif op == "2":
                 listar_vendedores(vendedor_dao)
                 num_emp = pedir_entero("\nNumero de empleado: ")
-                consecutivo = pedir_entero("Numero consecutivo (ej. 1, 2): ")
-                telefono = pedir_texto("Numero telefonico: ")
+                consecutivo = pedir_entero("Numero de contacto para este vendedor (ej. 1, 2): ")
+                telefono = pedir_telefono("Numero telefonico (10 digitos): ")
                 tel_vendedor_dao.agregar(Tel_Vendedor(num_emp, consecutivo, telefono))
                 print("Telefono registrado.")
                 ms()
             elif op == "3":
                 imprimir_tabla(Tel_Vendedor.encabezado(), tel_vendedor_dao.consultar_todas())
                 num_emp = pedir_entero("\nNumero de empleado: ")
-                consecutivo = pedir_entero("Consecutivo del telefono: ")
-                nuevo_tel = pedir_texto("Nuevo numero telefonico: ")
+                consecutivo = pedir_entero("Numero de contacto a actualizar: ")
+                nuevo_tel = pedir_telefono("Nuevo numero telefonico (10 digitos): ")
                 tel_vendedor_dao.actualizar_numTel(num_emp, consecutivo, nuevo_tel)
                 print("Telefono actualizado.")
                 ms()
             elif op == "4":
                 imprimir_tabla(Tel_Vendedor.encabezado(), tel_vendedor_dao.consultar_todas())
                 num_emp = pedir_entero("\nNumero de empleado: ")
-                consecutivo = pedir_entero("Consecutivo a eliminar: ")
+                consecutivo = pedir_entero("Numero de contacto a eliminar: ")
                 if confirmar_accion("Eliminar telefono? (s/n): "):
                     tel_vendedor_dao.eliminar(num_emp, consecutivo)
                     print("Telefono eliminado.")
@@ -307,7 +344,7 @@ def gestionar_tel_vendedores(tel_vendedor_dao: Tel_VendedorDAO, vendedor_dao: Ve
                 print("Opcion no valida.")
                 ms()
         except Error as e:
-            print(f"\nError de base de datos: {e}")
+            print(f"\n{mensaje_error_bd(e)}")
             ms()
 
 
@@ -335,6 +372,7 @@ def gestionar_vendedores(
             if op == "1":
                 listar_vendedores(vendedor_dao)
                 ms()
+
             elif op == "2":
                 nombre = pedir_texto("Nombre de pila: ")
                 ap1 = pedir_texto("Primer apellido: ")
@@ -343,18 +381,26 @@ def gestionar_vendedores(
                 calle = pedir_texto("Calle: ")
                 numero = pedir_texto("Numero exterior: ")
                 colonia = pedir_texto("Colonia: ")
+
                 print("\nSucursales disponibles:")
                 imprimir_tabla(Sucursal.encabezado(), sucursal_dao.consultar_todas())
                 sucursal = pedir_texto("Codigo de sucursal: ").upper()
                 num_emp = vendedor_dao.agregar(Vendedor(None, nombre, ap1, ap2, calle, numero, colonia, sucursal, True))
                 print(f"\nVendedor registrado correctamente con el numero de empleado {num_emp}.")
                 ms()
+
             elif op == "3":
                 listar_vendedores(vendedor_dao)
-                num_emp = pedir_entero("\nNumero de empleado a actualizar: ")
-                print("1. Nombre | 2. Primer apellido | 3. Segundo apellido")
-                print("4. Calle  | 5. Numero          | 6. Colonia | 7. Sucursal")
-                campo = input("Campo a modificar: ").strip()
+                num_emp = pedir_entero("\nIngrese el numero de empleado a actualizar: ")
+
+                print("\n1. Nombre")
+                print("2. Primer apellido")
+                print("3. Segundo apellido")
+                print("4. Calle")
+                print("5. Numero")
+                print("6. Colonia")
+                print("7. Sucursal")
+                campo = input("\nIngrese el numero de campo a modificar: ").strip()
                 if campo == "1":
                     vendedor_dao.actualizar_nombre(num_emp, pedir_texto("Nuevo nombre: "))
                 elif campo == "2":
@@ -369,6 +415,9 @@ def gestionar_vendedores(
                 elif campo == "6":
                     vendedor_dao.actualizar_dir_colonia(num_emp, pedir_texto("Nueva colonia: "))
                 elif campo == "7":
+                    print("\nSucursales disponibles:")
+
+                    imprimir_tabla(Sucursal.encabezado(), sucursal_dao.consultar_todas())
                     vendedor_dao.actualizar_sucursal(num_emp, pedir_texto("Nueva sucursal: ").upper())
                 else:
                     print("Opcion no valida.")
@@ -398,7 +447,7 @@ def gestionar_vendedores(
                 print("Opcion no valida.")
                 ms()
         except Error as e:
-            print(f"\nError de base de datos: {e}")
+            print(f"\n{mensaje_error_bd(e)}")
             ms()
 
 
@@ -411,12 +460,15 @@ def listar_repartidores(repartidor_dao: RepartidorDAO):
     l(75)
     print(" LISTADO DE REPARTIDORES")
     l(75)
-    if not lista:
+
+
+    """if not lista:
         print("No hay repartidores registrados.")
         return
     encabezado(Repartidor.encabezado())
     for r in lista:
-        print(r)
+        print(r)"""
+    imprimir_tabla(Repartidor.encabezado(), lista, "No hay repartidores registrados.")
 
 
 def gestionar_tel_repartidores(tel_repartidor_dao: Tel_RepartidorDAO, repartidor_dao: RepartidorDAO):
@@ -437,33 +489,28 @@ def gestionar_tel_repartidores(tel_repartidor_dao: Tel_RepartidorDAO, repartidor
             if op == "1":
                 lista = tel_repartidor_dao.consultar_todas()
                 s()
-                if not lista:
-                    print("No hay telefonos registrados.")
-                else:
-                    encabezado(Tel_Repartidor.encabezado())
-                    for t in lista:
-                        print(t)
+                imprimir_tabla(Tel_Repartidor.encabezado(), lista, "No hay telefonos registrados.")
                 ms()
             elif op == "2":
                 listar_repartidores(repartidor_dao)
                 num_rep = pedir_entero("\nNumero de repartidor: ")
-                consecutivo = pedir_entero("Numero consecutivo (ej. 1, 2): ")
-                telefono = pedir_texto("Numero telefonico: ")
+                consecutivo = pedir_entero("Numero de contacto para este repartidor (ej. 1, 2): ")
+                telefono = pedir_telefono("Numero telefonico (10 digitos): ")
                 tel_repartidor_dao.agregar(Tel_Repartidor(num_rep, consecutivo, telefono))
                 print("Telefono registrado.")
                 ms()
             elif op == "3":
                 imprimir_tabla(Tel_Repartidor.encabezado(), tel_repartidor_dao.consultar_todas())
                 num_rep = pedir_entero("\nNumero de repartidor: ")
-                consecutivo = pedir_entero("Consecutivo del telefono: ")
-                nuevo_tel = pedir_texto("Nuevo numero telefonico: ")
+                consecutivo = pedir_entero("Numero de contacto a actualizar: ")
+                nuevo_tel = pedir_telefono("Nuevo numero telefonico (10 digitos): ")
                 tel_repartidor_dao.actualizar_num_tel(num_rep, consecutivo, nuevo_tel)
                 print("Telefono actualizado.")
                 ms()
             elif op == "4":
                 imprimir_tabla(Tel_Repartidor.encabezado(), tel_repartidor_dao.consultar_todas())
                 num_rep = pedir_entero("\nNumero de repartidor: ")
-                consecutivo = pedir_entero("Consecutivo a eliminar: ")
+                consecutivo = pedir_entero("Numero de contacto a eliminar: ")
                 if confirmar_accion("Eliminar telefono? (s/n): "):
                     tel_repartidor_dao.eliminar(num_rep, consecutivo)
                     print("Telefono eliminado.")
@@ -474,7 +521,7 @@ def gestionar_tel_repartidores(tel_repartidor_dao: Tel_RepartidorDAO, repartidor
                 print("Opcion no valida.")
                 ms()
         except Error as e:
-            print(f"\nError de base de datos: {e}")
+            print(f"\n{mensaje_error_bd(e)}")
             ms()
 
 
@@ -556,7 +603,7 @@ def gestionar_repartidores(repartidor_dao: RepartidorDAO, tel_repartidor_dao: Te
                 print("Opcion no valida.")
                 ms()
         except Error as e:
-            print(f"\nError de base de datos: {e}")
+            print(f"\n{mensaje_error_bd(e)}")
             ms()
 
 
@@ -569,7 +616,7 @@ def menu_personas(conexion, auth: ServicioAutenticacion, solo_clientes=False):
     tel_cliente_dao = Tel_ClienteDAO(conexion)
 
     if solo_clientes:
-        gestionar_clientes(cliente_dao, direccion_dao, tel_cliente_dao)
+        gestionar_clientes(conexion, cliente_dao, direccion_dao, tel_cliente_dao)
         return
 
     auth.exigir_admin()
@@ -591,7 +638,7 @@ def menu_personas(conexion, auth: ServicioAutenticacion, solo_clientes=False):
 
         op = input("\nElige una opcion: ").strip()
         if op == "1":
-            gestionar_clientes(cliente_dao, direccion_dao, tel_cliente_dao)
+            gestionar_clientes(conexion, cliente_dao, direccion_dao, tel_cliente_dao)
         elif op == "2":
             gestionar_vendedores(vendedor_dao, tel_vendedor_dao, sucursal_dao)
         elif op == "3":

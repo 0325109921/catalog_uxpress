@@ -10,16 +10,35 @@ class ClienteDAO:
         self._conexion = conexion
         self._cursor = conexion.cursor()
 
-    def agregar(self, cliente: Cliente):
+    def agregar(self, cliente: Cliente, commit=True):
         # numCliente es AUTO_INCREMENT: no se inserta, la BD lo asigna y se recupera con lastrowid
         consulta = "INSERT INTO cliente (nombrePila, primerApell, segundoApell) VALUES (%s, %s, %s)"
         self._cursor.execute(consulta, (cliente._nombrePila, cliente._primerApell, cliente._segundoApell))
-        self._conexion.commit()
+        if commit:
+            self._conexion.commit()
         cliente._numCliente = self._cursor.lastrowid
         return cliente._numCliente
 
     def consultar_todas(self):
-        self._cursor.execute("SELECT numCliente, nombrePila, primerApell, segundoApell FROM cliente")
+        consulta = """
+            SELECT c.numCliente, c.nombrePila, c.primerApell, c.segundoApell,
+                   (
+                       SELECT d.colonia
+                       FROM direccion AS d
+                       WHERE d.cliente = c.numCliente
+                       ORDER BY d.numDireccion
+                       LIMIT 1
+                   ) AS coloniaPrincipal,
+                   (
+                       SELECT t.numTel
+                       FROM tel_cliente AS t
+                       WHERE t.cliente = c.numCliente AND t.numero = 1
+                       LIMIT 1
+                   ) AS telefonoPrincipal
+            FROM cliente AS c
+            ORDER BY c.numCliente
+        """
+        self._cursor.execute(consulta)
         return[Cliente(*fila) for fila in self._cursor.fetchall()]
     
     def actualizar_nombre(self, numCliente, nombre):

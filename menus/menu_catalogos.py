@@ -12,6 +12,8 @@ from dao_crud.stock_dao import StockDAO
 from utils.autenticacion import ServicioAutenticacion
 from utils.impresion import s, l, ms, limpiar_consola, encabezado
 from utils.validaciones import pedir_texto, pedir_entero, pedir_flotante, confirmar_accion
+from utils.impresion import imprimir_tabla
+from utils.errores import mensaje_error_bd
 
 
 # ==========================================
@@ -21,15 +23,10 @@ def listar_sucursales(sucursal_dao: SucursalDAO, sucursal=None):
     """ Si se indica 'sucursal' solo muestra esa (usado para el vendedor) """
     lista = sucursal_dao.consultar_todas() if sucursal is None else sucursal_dao.consultar_por_codigo(sucursal)
     s()
-    l(65)
-    print(" LISTADO DE SUCURSALES")
-    l(65)
-    if not lista:
-        print("No hay sucursales registradas.")
-        return
-    encabezado(Sucursal.encabezado())
-    for suc in lista:
-        print(suc)
+    
+    print("\nSucursales registradas: ")
+    
+    imprimir_tabla(Sucursal.encabezado(), lista, "No hay sucursales registradas.")
 
 
 def elegir_sucursal(sucursal_dao: SucursalDAO):
@@ -62,6 +59,7 @@ def gestionar_sucursales(sucursal_dao: SucursalDAO):
             if op == "1":
                 listar_sucursales(sucursal_dao)
                 ms()
+
             elif op == "2":
                 codigo = pedir_texto("Codigo de sucursal (ej. S04): ").upper()
                 nombre = pedir_texto("Nombre: ")
@@ -72,11 +70,15 @@ def gestionar_sucursales(sucursal_dao: SucursalDAO):
                 sucursal_dao.agregar(nueva)
                 print("\nSucursal registrada correctamente.")
                 ms()
+
             elif op == "3":
                 listar_sucursales(sucursal_dao)
-                codigo = pedir_texto("\nCodigo de sucursal a modificar: ").upper()
-                print("1. Nombre | 2. Calle | 3. Numero | 4. Colonia")
-                campo = input("Campo a actualizar: ").strip()
+                codigo = pedir_texto("\nIngrese el codigo de sucursal a modificar: ").upper()
+                print("\n1. Nombre")
+                print("2. Calle")
+                print("3. Numero")
+                print("4. Colonia")
+                campo = input("\nIngrese numero de campo a actualizar: ").strip()
                 if campo == "1":
                     sucursal_dao.actualizar_nombre(codigo, pedir_texto("Nuevo nombre: "))
                 elif campo == "2":
@@ -91,6 +93,7 @@ def gestionar_sucursales(sucursal_dao: SucursalDAO):
                     continue
                 print("Sucursal actualizada.")
                 ms()
+
             elif op == "4":
                 listar_sucursales(sucursal_dao)
                 codigo = pedir_texto("\nCodigo de sucursal a eliminar: ").upper()
@@ -98,13 +101,14 @@ def gestionar_sucursales(sucursal_dao: SucursalDAO):
                     sucursal_dao.eliminar(codigo)
                     print("Sucursal eliminada.")
                 ms()
+
             elif op == "0":
                 break
             else:
                 print("Opcion no valida.")
                 ms()
         except Error as e:
-            print(f"\nError de base de datos: {e}")
+            print(f"\n{mensaje_error_bd(e)}")
             ms()
 
 
@@ -118,13 +122,8 @@ def listar_productos(producto_dao: ProductoDAO, sucursal=None):
     l(65)
     print(" CATALOGO GENERAL DE PRODUCTOS" if sucursal is None else f" PRODUCTOS DE LA SUCURSAL {sucursal}")
     l(65)
-    if not lista:
-        print("No hay productos registrados.")
-        return
-    encabezado(Producto.encabezado())
-    for prod in lista:
-        print(prod)
 
+    imprimir_tabla(Producto.encabezado(), lista, "No hay productos registrados.")
 
 def gestionar_productos(producto_dao: ProductoDAO):
     while True:
@@ -180,7 +179,7 @@ def gestionar_productos(producto_dao: ProductoDAO):
                 print("Opcion no valida.")
                 ms()
         except Error as e:
-            print(f"\nError de base de datos: {e}")
+            print(f"\n{mensaje_error_bd(e)}")
             ms()
 
 
@@ -191,18 +190,29 @@ def listar_catalogos(catalogo_dao: CatalogoDAO, sucursal=None):
     """ Lista los catalogos ordenados por sucursal. Si se indica 'sucursal' solo muestra los de esa sucursal """
     lista = catalogo_dao.consultar_todas(sucursal)
     s()
-    l(65)
-    print(" LISTADO DE CATALOGOS")
-    l(65)
-    if not lista:
+    titulo = (
+        f"CATALOGOS DE LA SUCURSAL {sucursal}"
+        if sucursal is not None
+        else "CATALOGOS DE TODAS LAS SUCURSALES"
+    )
+    ancho = max(65, len(titulo) + 2)
+    l(ancho)
+    print(f" {titulo}")
+    l(ancho)
+
+
+    """if not lista:
         print("No hay catalogos registrados.")
         return
     encabezado(Catalogo.encabezado())
     for c in lista:
-        print(c)
+        print(c)"""
+
+    imprimir_tabla(Catalogo.encabezado(), lista, "No hay catalogos registrados.")
 
 
 def consultar_catalogos_detalle(sucursal_dao: SucursalDAO, catalogo_dao: CatalogoDAO, sucursal=None):
+
     """ Con 'sucursal' (vendedor) se usa esa sucursal directamente; sin ella (admin) se pregunta cual """
     if sucursal is None:
         listar_sucursales(sucursal_dao)
@@ -212,14 +222,21 @@ def consultar_catalogos_detalle(sucursal_dao: SucursalDAO, catalogo_dao: Catalog
     lineas_cat = catalogo_dao.catalogos_sucursal(cod_suc)
 
     s()
-    if not lineas_cat:
-        print(f"No hay catalogos registrados para la sucursal {cod_suc}.")
-        return
 
+    """if not lineas_cat:
+        print(f"No hay catalogos registrados para la sucursal {cod_suc}.")
+        return"""
+    
+    """
     print(f"Catalogos en sucursal {cod_suc}:")
     encabezado(CatalogoDAO.encabezado_catalogos_sucursal())
     for linea in lineas_cat:
-        print(linea)
+        print(linea)"""
+    print(f"Catalogos en sucursal: {cod_suc}")
+    imprimir_tabla(CatalogoDAO.encabezado_catalogos_sucursal(), lineas_cat, f"No hay catalogos registrados para la sucursal {cod_suc}.")
+
+    if not lineas_cat:
+        return
 
     if confirmar_accion("\nDeseas ver los productos y precios de un catalogo? (s/n): "):
         num_cat = pedir_entero("Numero de catalogo: ")
@@ -228,13 +245,17 @@ def consultar_catalogos_detalle(sucursal_dao: SucursalDAO, catalogo_dao: Catalog
             return
         productos = catalogo_dao.lista_productos(num_cat)
         s()
-        if not productos:
+
+        """if not productos:
             print("Ese catalogo no tiene productos asignados.")
         else:
             print(f"Productos del catalogo #{num_cat}:")
             encabezado(CatalogoDAO.encabezado_productos())
             for p in productos:
-                print(p)
+                print(p)"""
+
+        print(f"Productos del catalogo #{num_cat}:")
+        imprimir_tabla(CatalogoDAO.encabezado_productos(), productos, "Ese catalogo no tiene productos asignados.")
 
 
 def gestionar_catalogos(
@@ -279,18 +300,26 @@ def gestionar_catalogos(
                 print(f"\nCatalogo creado correctamente con el numero {num_cat}.")
                 ms()
             elif op == "4":
+
                 listar_catalogos(catalogo_dao)
                 num_cat = pedir_entero("\nNumero de catalogo a actualizar: ")
-                print("1. Nombre | 2. Vigencia inicio | 3. Vigencia fin | 4. Sucursal")
-                campo = input("Campo a modificar: ").strip()
+                print("\n1. Nombre")
+                print("2. Vigencia inicio")
+                print("3. Vigencia fin")
+                print("4. Sucursal")
+                campo = input("\nIngrese el numero de campo a modificar: ").strip()
                 if campo == "1":
                     catalogo_dao.actualizar_nombre(num_cat, pedir_texto("Nuevo nombre: "))
+
                 elif campo == "2":
                     catalogo_dao.actualizar_vigencia_inicio(num_cat, pedir_texto("Nueva fecha inicio (AAAA-MM-DD): "))
+
                 elif campo == "3":
                     fin = input("Nueva fecha fin (AAAA-MM-DD o Enter para vacio): ").strip()
                     catalogo_dao.actualizar_vigencia_fin(num_cat, fin if fin != "" else None)
                 elif campo == "4":
+
+                    listar_sucursales(sucursal_dao)
                     catalogo_dao.actualizar_sucursal(num_cat, pedir_texto("Nuevo codigo sucursal: ").upper())
                 else:
                     print("Opcion no valida.")
@@ -298,6 +327,7 @@ def gestionar_catalogos(
                     continue
                 print("Catalogo actualizado.")
                 ms()
+
             elif op == "5":
                 listar_catalogos(catalogo_dao)
                 num_cat = pedir_entero("\nNumero de catalogo: ")
@@ -307,22 +337,45 @@ def gestionar_catalogos(
                 cat_prod_dao.agregar(Cat_Prod(num_cat, sku, precio))
                 print("Producto agregado al catalogo.")
                 ms()
+
             elif op == "6":
-                num_cat = pedir_entero("Numero de catalogo: ")
-                sku = pedir_texto("SKU del producto: ").upper()
-                precio = pedir_flotante("Nuevo precio: ")
+
+                listar_catalogos(catalogo_dao)
+                num_cat = pedir_entero("Ingrese el numero de catalogo: ")
+
+                productos = catalogo_dao.lista_productos(num_cat)
+                if not productos:
+                    print("\nEse catalogo no tiene productos asignados")
+                    ms()
+                    continue
+
+                imprimir_tabla(CatalogoDAO.encabezado_productos(), productos)
+                sku = pedir_texto("Ingrese el SKU del producto: ").upper()
+                precio = pedir_flotante("Ingrese el nuevo precio: ")
                 cat_prod_dao.actualizar_precio(num_cat, sku, precio)
                 print("Precio actualizado.")
                 ms()
             elif op == "7":
-                num_cat = pedir_entero("Numero de catalogo: ")
-                sku = pedir_texto("SKU del producto a quitar: ").upper()
+
+                listar_catalogos(catalogo_dao)
+                num_cat = pedir_entero("Ingrese el numero de catalogo: ")
+
+                productos = catalogo_dao.lista_productos(num_cat)
+                if not productos:
+                    print("\nEse catalogo no tiene productos asignados")
+                    ms()
+                    continue
+
+                imprimir_tabla(CatalogoDAO.encabezado_productos(), productos)
+                sku = pedir_texto("Ingrese el SKU del producto a quitar: ").upper()
                 if confirmar_accion("Quitar producto del catalogo? (s/n): "):
                     cat_prod_dao.eliminar(num_cat, sku)
                     print("Producto retirado del catalogo.")
                 ms()
             elif op == "8":
-                num_cat = pedir_entero("Numero de catalogo a eliminar: ")
+
+                listar_catalogos(catalogo_dao)
+                num_cat = pedir_entero("Ingrese el numero de catalogo a eliminar: ")
                 if confirmar_accion("Seguro que deseas eliminar este catalogo? (s/n): "):
                     catalogo_dao.eliminar(num_cat)
                     print("Catalogo eliminado.")
@@ -333,7 +386,7 @@ def gestionar_catalogos(
                 print("Opcion no valida.")
                 ms()
         except Error as e:
-            print(f"\nError de base de datos: {e}")
+            print(f"\n{mensaje_error_bd(e)}")
             ms()
 
 
@@ -347,12 +400,16 @@ def listar_stock(stock_dao: StockDAO, sucursal: str):
     l(75)
     print(f" EXISTENCIAS EN STOCK - SUCURSAL {sucursal}")
     l(75)
-    if not lista:
+
+
+    """if not lista:
         print(f"No hay registros de stock para la sucursal {sucursal}.")
         return
     encabezado(Stock.encabezado())
     for st in lista:
-        print(st)
+        print(st)"""
+
+    imprimir_tabla(Stock.encabezado(), lista, f"No hay registros de stock para la sucursal: {sucursal}.")
 
 
 def gestionar_stock(stock_dao: StockDAO, sucursal_dao: SucursalDAO, producto_dao: ProductoDAO):
@@ -412,7 +469,7 @@ def gestionar_stock(stock_dao: StockDAO, sucursal_dao: SucursalDAO, producto_dao
                 print("Opcion no valida.")
                 ms()
         except Error as e:
-            print(f"\nError de base de datos: {e}")
+            print(f"\n{mensaje_error_bd(e)}")
             ms()
 
 

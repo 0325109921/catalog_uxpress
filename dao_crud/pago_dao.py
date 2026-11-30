@@ -1,4 +1,5 @@
 from clases.pago import Pago
+from decimal import Decimal
 
 class PagoDAO:
     def __init__(self, conexion):
@@ -28,32 +29,71 @@ class PagoDAO:
         self._cursor.execute(consulta, (numTransaccion, sucursal))
         return self._cursor.fetchall()[0][0] > 0
 
+    def resumen_pedido(self, numPedido):
+        consulta = (
+            "SELECT p.total, p.cliente, COALESCE(SUM(pg.monto), 0), "
+            "COALESCE(MAX(pg.numeroPago), 0) "
+            "FROM pedido AS p "
+            "LEFT JOIN pago AS pg ON pg.pedido = p.numPedido "
+            "WHERE p.numPedido = %s "
+            "GROUP BY p.numPedido, p.total, p.cliente"
+        )
+        self._cursor.execute(consulta, (numPedido,))
+        return self._cursor.fetchone()
+
+    def _recalcular_pagos_pedido(self, numPedido):
+        self._cursor.execute(
+            "SELECT total FROM pedido WHERE numPedido = %s",
+            (numPedido,),
+        )
+        fila = self._cursor.fetchone()
+        if fila is None:
+            return
+        saldo = Decimal(fila[0])
+
+        self._cursor.execute(
+            "SELECT numTransaccion, monto FROM pago "
+            "WHERE pedido = %s ORDER BY fecha, numTransaccion",
+            (numPedido,),
+        )
+        pagos = self._cursor.fetchall()
+        for numero, (numTransaccion, monto) in enumerate(pagos, start=1):
+            saldo -= Decimal(monto)
+            if saldo < 0:
+                raise ValueError(
+                    f"Los pagos del pedido {numPedido} exceden el total del pedido."
+                )
+            self._cursor.execute(
+                "UPDATE pago SET numeroPago = %s, saldo = %s "
+                "WHERE numTransaccion = %s",
+                (numero, saldo, numTransaccion),
+            )
+
     def actualizar_concepto(self, numTransaccion, concepto):
         consulta = "UPDATE pago SET concepto = %s WHERE numTransaccion = %s"
         self._cursor.execute(consulta,(concepto, numTransaccion))
         self._conexion.commit()
 
-    def actualizar_fecha(self, numTransaccion, fecha):
-        consulta = "UPDATE pago SET fecha = %s WHERE numTransaccion = %s"
-        self._cursor.execute(consulta, (fecha, numTransaccion))
-        self._conexion.commit()
-
-    def actualizar_monto(self, numTransaccion, monto):
-        consulta = "UPDATE pago SET monto = %s WHERE numTransaccion = %s"
-        self._cursor.execute(consulta, (monto, numTransaccion))
-        self._conexion.commit()
-
-    def actualizar_numeroPago(self, numTransaccion, numeroPago):
-        consulta = "UPDATE pago SET numeroPago = %s WHERE numTransaccion = %s"
-        self._cursor.execute(consulta, (numeroPago, numTransaccion))
-        self._conexion.commit()
-
-    def actualizar_saldo(self, numTransaccion, saldo):
-        consulta = "UPDATE pago SET saldo = %s WHERE numTransaccion = %s"
-        self._cursor.execute(consulta, (saldo, numTransaccion))
-        self._conexion.commit()
-
     def eliminar(self, numTransaccion):
-        consulta = "DELETE FROM pago WHERE numTransaccion = %s"
-        self._cursor.execute(consulta, (numTransaccion,))
-        self._conexion.commit()
+        self._cursor.execute(
+            "SELECT pedido FROM pago WHERE numTransaccion = %s",
+            (numTransaccion,),
+        )
+        fila = self._cursor.fetchone()
+        if fila is None:
+            return False
+
+        pedido = fila[0]
+        transaccion_finalizada = False
+        try:
+            self._cursor.execute(
+                "DELETE FROM pago WHERE numTransaccion = %s",
+                (numTransaccion,),
+            )
+            self._recalcular_pagos_pedido(pedido)
+            self._conexion.commit()
+            transaccion_finalizada = True
+            return True
+        finally:
+            if not transaccion_finalizada:
+                self._conexion.rollback()

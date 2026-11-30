@@ -11,7 +11,14 @@ class Tel_VendedorDAO:
         self._conexion.commit()
 
     def consultar_todas(self):
-        self._cursor.execute("SELECT vendedor,numero,numTel FROM tel_vendedor")
+        consulta = """
+            SELECT tv.vendedor, tv.numero, tv.numTel,
+                   CONCAT_WS(' ', v.nombrePila, v.primerApell, v.segundoApell)
+            FROM tel_vendedor AS tv
+            INNER JOIN vendedor AS v ON v.numEmpleado = tv.vendedor
+            ORDER BY tv.vendedor, tv.numero
+        """
+        self._cursor.execute(consulta)
         return[Tel_Vendedor(*fila) for fila in self._cursor.fetchall()]
     
     def actualizar_numTel(self, vendedor, numero, numTel):

@@ -57,18 +57,18 @@ class CatalogoDAO:
 
     @staticmethod
     def encabezado_catalogos_sucursal():
-        return f"| {'Num':<6} | {'Nombre':<100} | {'Inicio':<10} | {'Fin':<10} |"
+        return f"| {'ID catalogo':<12} | {'Nombre catalogo':<100} | {'Vigente desde':<14} | {'Vigente hasta':<14} |"
 
     @staticmethod
     def encabezado_productos():
-        return f"| {'SKU':<10} | {'Nombre':<40} | {'Descripcion':<60} | {'Precio':<9} |"
+        return f"| {'SKU producto':<12} | {'Nombre producto':<40} | {'Descripcion producto':<60} | {'Precio de catalogo ($)':<24} |"
 
     def catalogos_sucursal(self, sucursal: str):
         self._cursor.execute("SELECT numCatalogo, nombre, vigenciaInicio, vigenciaFin FROM catalogo WHERE sucursal = %s ORDER BY numCatalogo",(sucursal,),)
         lineas = []
         for numero, nombre, inicio, fin in self._cursor.fetchall():
             fin = str(fin) if fin else "Sin fin"   # vigenciaFin puede ser NULL
-            lineas.append(f"| {numero:<6} | {nombre:<100} | {str(inicio):<10} | {fin:<10} |")
+            lineas.append(f"| {numero:<12} | {nombre:<100} | {str(inicio):<14} | {fin:<14} |")
         return lineas
     
     def lista_catalogos(self, sucursal: str):
@@ -85,7 +85,7 @@ class CatalogoDAO:
         self._cursor.execute("SELECT producto.SKU, producto.nombre, producto.descripcion, cat_prod.precio from cat_prod inner join catalogo on cat_prod.catalogo=catalogo.numCatalogo inner join producto on cat_prod.producto=producto.SKU where cat_prod.catalogo = %s ORDER BY producto.SKU",(catalogo,),)
         productos = []
         for sku, nombre, descricpion, precio in self._cursor.fetchall():
-            productos.append(f"| {sku:<10} | {nombre:<40} | {descricpion:<60} | ${precio:<8.2f} |")
+            productos.append(f"| {sku:<12} | {nombre:<40} | {descricpion:<60} | ${precio:<23.2f} |")
         return productos
 
     
