@@ -1,4 +1,4 @@
--- Active: 1792076056242@@127.0.0.1@3306@catalog_uxpress
+-- Active: 1792076078144@@127.0.0.1@3306@catalog_uxpress
 -- -------- BASE DE DATOS CATALOG UXPRESS 
 -- -------- DDL
 -- --------------------------------------------------------------------------------------
@@ -219,4 +219,20 @@ CREATE TABLE pago(
     cliente INT NOT NULL,
     FOREIGN KEY (pedido) REFERENCES pedido(numPedido),
     FOREIGN KEY (cliente) REFERENCES cliente(numCliente)
+);
+
+-- Active: 1792076056242@@127.0.0.1@3306@catalog_uxpress
+-- Catalog UXpress: estado necesario para el flujo de pedidos.
+-- Primero permite registrar pedidos sin entrega, conservando la llave foránea.
+ALTER TABLE pedido
+    MODIFY COLUMN entrega INT NULL;
+
+-- Inserta LIS solo si aún no existe; no modifica estados existentes.
+INSERT INTO estado_pedido (codigo, descripcion)
+SELECT 'LIS', 'Listo para entrega'
+FROM DUAL
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM estado_pedido
+    WHERE codigo = 'LIS'
 );
