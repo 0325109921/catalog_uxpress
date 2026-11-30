@@ -42,7 +42,7 @@ def crear_usuario(usuario_dao: UsuarioDAO, vendedor_dao: VendedorDAO):
     password = pedir_texto("Contrasena inicial: ")
 
     while True:
-        rol = pedir_texto("Rol (ADMIN / VENDEDOR): ").upper() 
+        rol = pedir_texto("Rol (ADMIN / VENDEDOR): ").upper() # acepta mayusculas o minusculas 
         if rol in ("ADMIN", "VENDEDOR"):
             break
         print("Rol no valido. Escribe ADMIN o VENDEDOR.")
@@ -56,11 +56,11 @@ def crear_usuario(usuario_dao: UsuarioDAO, vendedor_dao: VendedorDAO):
         if rol == "VENDEDOR" and confirmar_accion("Deseas vincularlo a un vendedor ahora? (s/n): "):
             vendedores = vendedor_dao.consultar_todas()
             if not vendedores:
-                print("No hay vendedores registrados en la base de datos.")
+                print("No hay vendedores registrados en la base de datos.") # literal nunca se muestra porque si hay registros
                 return
 
             print("\nVendedores disponibles:")
-            imprimir_tabla(Vendedor.encabezado(), vendedores)
+            imprimir_tabla(Vendedor.encabezado(), vendedores) # Muestra NUM-NOMBRE-PRIMERAPELLIDO-SEGUNDOAPELILIDO-ETC.
 
             num_emp = pedir_entero("Ingresa el numEmpleado a vincular: ")
             registro = usuario_dao.buscar_credenciales(nombre)
