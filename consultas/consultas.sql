@@ -1,3 +1,5 @@
+-- Active: 1792076056242@@127.0.0.1@3306
+-- Active: 1792076056242@@127.0.0.1@3306@catalog_uxpressog_uxpressog_uxpress
 -- 1. Productos de un catalogo de una sucursal
 --      a. Nombre de la sucursal
 --      b. Nombre del catalogo

@@ -11,7 +11,7 @@ class Repartidor:
 
     @staticmethod
     def encabezado()->str:
-        return f"| {'Num':<5} | {'Nombre':<40} | {'Primer apellido':<30} | {'Segundo apellido':<30} | {'Calle':<30} | {'Numero':<30} | {'Colonia':<30} | {'Estado':<9} |"
+        return f"| {'ID repartidor':<14} | {'Nombre':<40} | {'Primer apellido':<30} | {'Segundo apellido':<30} | {'Calle':<30} | {'Numero domicilio':<30} | {'Colonia':<30} | {'Estatus laboral':<15} |"
 
     def __str__(self)->str:
         segundo = self._segundoApell if self._segundoApell else "" # segundoApell puede ser NULL
@@ -21,4 +21,4 @@ class Repartidor:
         else:
             activo = "No activo"
 
-        return f"| {self._numRepartidor:<5} | {self._nombrePila:<40} | {self._primerApell:<30} | {segundo:<30} | {self._dirCalle:<30} | {self._dirNumero:<30} | {self._dirColonia:<30} | {activo:<9} |"
+        return f"| {self._numRepartidor:<14} | {self._nombrePila:<40} | {self._primerApell:<30} | {segundo:<30} | {self._dirCalle:<30} | {self._dirNumero:<30} | {self._dirColonia:<30} | {activo:<15} |"

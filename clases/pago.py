@@ -11,7 +11,7 @@ class Pago:
 
     @staticmethod
     def encabezado():
-        return f"| {'Trans':<5} | {'Concepto':<100} | {'Fecha':<19} | {'Monto':<10} | {'Pago':<5} | {'Saldo':<10} | {'Pedido':<6} | {'Cliente':<7} |"
+        return f"| {'ID transaccion':<14} | {'Concepto':<100} | {'Fecha y hora del pago':<23} | {'Monto pagado ($)':<16} | {'Num. parcialidad':<16} | {'Saldo restante ($)':<19} | {'ID pedido':<10} | {'ID cliente':<10} |"
 
     def __str__ (self):
-        return f"| {self._numTransaccion:<5} | {self._concepto:<100} | {str(self._fecha):<19} | {self._monto:<10.2f} | {self._numeroPago:<5} | {self._saldo:<10.2f} | {self._pedido:<6} | {self._cliente:<7} |"
+        return f"| {self._numTransaccion:<14} | {self._concepto:<100} | {str(self._fecha):<23} | {self._monto:<16.2f} | {self._numeroPago:<16} | {self._saldo:<19.2f} | {self._pedido:<10} | {self._cliente:<10} |"

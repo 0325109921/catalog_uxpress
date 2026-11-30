@@ -10,7 +10,7 @@ class Entrega:
 
     @staticmethod
     def encabezado() -> str:
-        return f"| {'Cod.':<5} | {'Fecha':<10} | {'Confirmacion':<21} | {'Edo.':<5} | {'Suc.':<5} | {'Rep.':<5} | {'Dir.':<5} |"
+        return f"| {'ID entrega':<12} | {'Fecha programada de entrega':<28} | {'Confirmacion de entrega':<23} | {'Estado de entrega':<18} | {'Sucursal':<8} | {'ID repartidor':<14} | {'ID direccion':<12} |"
 
     def __str__(self) -> str:
 
@@ -21,4 +21,4 @@ class Entrega:
 
         repartidor = self._repartidor if self._repartidor is not None else "-" # repartidor puede ser NULL
 
-        return f"| {self._codigo:<5} | {str(self._fechaEntrega):<10} | {entrega:<21} | {self._estadoEntrega:<5} | {self._sucursal:<5} | {repartidor:<5} | {self._direccion:<5} |"
+        return f"| {self._codigo:<12} | {str(self._fechaEntrega):<28} | {entrega:<23} | {self._estadoEntrega:<18} | {self._sucursal:<8} | {repartidor:<14} | {self._direccion:<12} |"

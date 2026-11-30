@@ -5,7 +5,7 @@ class Estado_Entrega:
 
     @staticmethod
     def encabezado()->str:
-        return f"| {'Cod.':<5} | {'Descripcion':<50} |"
+        return f"| {'Codigo del estado':<18} | {'Descripcion del estado':<50} |"
 
     def __str__(self)->str:
-        return f"| {self._codigo:<5} | {self._descripcion:<50} |"
+        return f"| {self._codigo:<18} | {self._descripcion:<50} |"

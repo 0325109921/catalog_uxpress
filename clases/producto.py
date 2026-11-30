@@ -6,7 +6,7 @@ class Producto:
 
     @staticmethod
     def encabezado()->str:
-        return f"| {'SKU':<10} | {'Nombre':<40} | {'Descripcion':<60} |"
+        return f"| {'SKU producto':<12} | {'Nombre producto':<40} | {'Descripcion producto':<60} |"
 
     def __str__(self)->str:
-        return f"| {self._SKU:<10} | {self._nombre:<40} | {self._descripcion:<60} |"
+        return f"| {self._SKU:<12} | {self._nombre:<40} | {self._descripcion:<60} |"

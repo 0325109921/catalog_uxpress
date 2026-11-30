@@ -8,8 +8,8 @@ class Catalogo:
 
     @staticmethod
     def encabezado():
-        return f"| {'Num':<5} | {'Nombre':<100} | {'Inicio':<10} | {'Fin':<10} | {'Suc.':<5} |"
+        return f"| {'ID catalogo':<12} | {'Nombre catalogo':<30} | {'Vigente desde':<14} | {'Vigente hasta':<14} | {'Codigo sucursal':<16} |"
 
     def __str__(self):
         fin = str(self._vigenciaFin) if self._vigenciaFin else "Sin fin" # vigenciaFin puede ser NULL
-        return f"| {self._numCatalogo:<5} | {self._nombre:<100} | {str(self._vigenciaInicio):<10} | {fin:<10} | {self._sucursal:<5} |"
+        return f"| {self._numCatalogo:<12} | {self._nombre:<30} | {str(self._vigenciaInicio):<14} | {fin:<14} | {self._sucursal:<16} |"
